@@ -1,4 +1,4 @@
-use crate::config::IslandConfig;
+use crate::config::TopBarConfig;
 use serde::Serialize;
 use std::env;
 use std::fs::{self, File};
@@ -101,7 +101,7 @@ fn finalize_quotas(
         .unwrap_or(0);
 }
 
-fn scan_claude(home: &Path, cfg: &IslandConfig) -> AiToolUsage {
+fn scan_claude(home: &Path, cfg: &TopBarConfig) -> AiToolUsage {
     let mut usage = AiToolUsage {
         id: "claude",
         name: "Claude Code",
@@ -174,7 +174,7 @@ fn scan_claude(home: &Path, cfg: &IslandConfig) -> AiToolUsage {
     usage
 }
 
-fn scan_gpt(home: &Path, cfg: &IslandConfig) -> AiToolUsage {
+fn scan_gpt(home: &Path, cfg: &TopBarConfig) -> AiToolUsage {
     let mut usage = AiToolUsage {
         id: "gpt",
         name: "GPT / Codex",
@@ -254,7 +254,7 @@ fn scan_gpt(home: &Path, cfg: &IslandConfig) -> AiToolUsage {
     usage
 }
 
-fn scan_gemini(home: &Path, cfg: &IslandConfig) -> AiToolUsage {
+fn scan_gemini(home: &Path, cfg: &TopBarConfig) -> AiToolUsage {
     let mut usage = AiToolUsage {
         id: "gemini",
         name: "Gemini CLI",
@@ -367,7 +367,7 @@ fn scan_gemini(home: &Path, cfg: &IslandConfig) -> AiToolUsage {
     usage
 }
 
-pub fn collect_ai_usage(cfg: &IslandConfig) -> AiUsageSummary {
+pub fn collect_ai_usage(cfg: &TopBarConfig) -> AiUsageSummary {
     let Some(home) = home_dir() else {
         return AiUsageSummary::default();
     };

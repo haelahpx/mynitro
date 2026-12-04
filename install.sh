@@ -77,6 +77,27 @@ sed "s|Exec=.*|Exec=${BIN_DIR}/mynitro|" "${REPO_DIR}/scripts/mynitro.desktop" >
 gtk-update-icon-cache -f -t "${HOME}/.local/share/icons/hicolor" 2>/dev/null || true
 update-desktop-database "$APP_DIR" 2>/dev/null || true
 
+# Install background daemon systemd user service
+SYSTEMD_USER_DIR="${HOME}/.config/systemd/user"
+info "Installing background daemon service..."
+install -Dm644 "${REPO_DIR}/scripts/mynitro-daemon.service" "${SYSTEMD_USER_DIR}/mynitro-daemon.service"
+if command -v systemctl >/dev/null 2>&1; then
+  systemctl --user daemon-reload 2>/dev/null || true
+  systemctl --user enable --now mynitro-daemon.service 2>/dev/null || true
+fi
+
+# Install native GNOME Shell Top Bar extension when GNOME is detected
+if command -v gnome-shell >/dev/null 2>&1; then
+  EXT_UUID="mynitro@haelahpx"
+  EXT_DIR="${HOME}/.local/share/gnome-shell/extensions/${EXT_UUID}"
+  info "Installing native GNOME Shell Top Bar extension (${EXT_UUID})..."
+  mkdir -p "$EXT_DIR"
+  cp -r "${REPO_DIR}/gnome-extension/${EXT_UUID}/"* "$EXT_DIR/"
+  if command -v gnome-extensions >/dev/null 2>&1; then
+    gnome-extensions enable "$EXT_UUID" 2>/dev/null || warn "Log out and back in once for GNOME Shell to discover ${EXT_UUID}, then enable it in MyNitro."
+  fi
+fi
+
 if [[ -d "/sys/module/linuwu_sense" ]] && [[ ! -x "/usr/local/bin/kipas-nitro-helper" ]]; then
   warn "Acer WMI (linuwu_sense) detected. To enable passwordless manual fan control, run:"
   echo "  sudo ${REPO_DIR}/scripts/setup.sh"

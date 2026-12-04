@@ -30,10 +30,10 @@
   - **Storage & Partitions:** Primary `/` free space monitor, all mounted physical disks via `statvfs`, and NVMe/SATA drive temperature.
   - **Battery & Power / Desktop Info:** Battery percentage, AC state, health percentage, and cycle count on laptops; host, kernel, thread, and process summary on desktops.
   - **Network Activity:** Real-time download/upload throughput and cumulative session traffic.
-- **Floating Dynamic Island Overlay (`mynitro --island`):**
-  - Always-on-top, borderless floating pill at the top of your desktop (launchable from the top bar or via `mynitro --island`).
-  - **Live Synced Lyrics:** Automatically detects background playback via MPRIS D-Bus (Spotify, YouTube Music, Chrome, Firefox, VLC, etc.), fetches timestamped LRC lyrics via LRCLIB, and glides the current lyric line live across the top pill with inline media controls.
-  - **AI CLI Usage Tracker:** Displays real-time token & session usage directly from local logs for **Claude Code** (`~/.claude`), **Gemini CLI** (`~/.gemini`), and **GPT / Codex** (`~/.codex`) with active-session indicators.
+- **Native GNOME Top Bar Extension (`mynitro@haelahpx`):**
+  - Integrates directly into GNOME Shell's top bar (GNOME 45–49) with zero floating window overlap, 100% native Wayland support, and live position switching (`Left`, `Center`, `Right`).
+  - **Live Synced Lyrics:** Automatically detects background playback via MPRIS D-Bus (Spotify, YouTube Music, Chrome, Firefox, VLC, etc.), fetches timestamped LRC lyrics via LRCLIB, and displays the current lyric line directly in the top bar with inline media controls in the dropdown popover.
+  - **AI CLI 5-Hour & Weekly Quota Tracker:** Tracks rolling 5-hour and 7-day token quotas with reset countdowns from local logs for **Claude Code** (`~/.claude`), **Gemini CLI** (`~/.gemini`), and **GPT / Codex** (`~/.codex`), displayed as circular gauges in the dashboard and compact progress bars in the top bar popover.
 - **Built-in Task Manager:**
   - Live searchable & sortable process table (sort by CPU, Memory, or Name).
   - **End Task (`SIGTERM`)** and **Force Kill (`SIGKILL`)** controls with confirmation dialog and safety protection for PID 1 and MyNitro itself.
@@ -76,8 +76,9 @@ sudo ./scripts/setup.sh
 | `src/server.rs` | Zero-dependency localhost HTTP/JSON API (`127.0.0.1` ephemeral port) with 1s background polling. |
 | `src/ai_usage.rs` | Local log parser for Claude Code, Gemini CLI, and GPT/Codex token & session usage. |
 | `src/media.rs` | MPRIS2 D-Bus media player monitor, playback controller, and LRCLIB synced lyrics engine. |
-| `src/webview.rs` | Native GTK3 + WebKitGTK 4.1 window host supporting both maximized dashboard and transparent floating Island overlay. |
-| `web/index.html` & `web/island.html` | Embedded single-file HTML5/CSS3/SVG frontends compiled directly into the binary. |
+| `src/webview.rs` | Native GTK3 + WebKitGTK 4.1 maximized dashboard window loader via `libloading`. |
+| `gnome-extension/mynitro@haelahpx/` | Native GNOME Shell 45–49 top bar extension communicating with `mynitro --daemon`. |
+| `web/index.html` | Embedded single-file HTML5/CSS3/SVG frontend compiled directly into the binary. |
 
 ## License
 

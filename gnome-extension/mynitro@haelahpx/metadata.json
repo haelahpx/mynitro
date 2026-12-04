@@ -1,0 +1,8 @@
+{
+  "uuid": "mynitro@haelahpx",
+  "name": "MyNitro Top Bar",
+  "description": "Live synced lyrics, AI CLI 5h/weekly quota tracker, and system telemetry directly in the GNOME top bar.",
+  "shell-version": ["45", "46", "47", "48", "49"],
+  "url": "https://github.com/haelahpx/mynitro",
+  "version": 1
+}
