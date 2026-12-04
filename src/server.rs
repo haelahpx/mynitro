@@ -1,7 +1,7 @@
 use crate::ai_usage::{collect_ai_usage, AiUsageSummary};
 use crate::config::{
-    clear_island_pid, is_island_running, load_config, save_config, start_island, stop_island,
-    IslandConfig,
+    clear_island_pid, is_island_running, list_monitors, load_config, save_config, start_island,
+    stop_island, IslandConfig, MonitorInfo,
 };
 use crate::media::{MediaState, MediaTracker};
 use crate::system::{
@@ -50,6 +50,7 @@ struct FullPayload {
     media: MediaState,
     island_running: bool,
     island_config: IslandConfig,
+    monitors: Vec<MonitorInfo>,
 }
 
 #[derive(Clone, Serialize)]
@@ -129,26 +130,65 @@ pub fn start_server(island_only: bool) -> u16 {
     port
 }
 
-fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<AppShared>>) {
+fn read_http_request(stream: &mut TcpStream) -> Option<(String, String, String)> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
-    let mut buf = vec![0u8; 16384];
-    let n = match stream.read(&mut buf) {
-        Ok(n) if n > 0 => n,
-        _ => return,
+    let mut raw = Vec::with_capacity(4096);
+    let mut chunk = [0u8; 4096];
+
+    // 1. Read until end of HTTP headers (\r\n\r\n)
+    let header_end = loop {
+        let n = stream.read(&mut chunk).ok()?;
+        if n == 0 {
+            return None;
+        }
+        raw.extend_from_slice(&chunk[..n]);
+        if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+            break pos;
+        }
+        if raw.len() > 65536 {
+            return None;
+        }
     };
 
-    let req = String::from_utf8_lossy(&buf[..n]);
-    let first = req.lines().next().unwrap_or("");
+    let header_str = String::from_utf8_lossy(&raw[..header_end]).to_string();
+    let mut content_length: usize = 0;
+    for line in header_str.lines().skip(1) {
+        if let Some((k, v)) = line.split_once(':') {
+            if k.eq_ignore_ascii_case("content-length") {
+                content_length = v.trim().parse().unwrap_or(0);
+            }
+        }
+    }
+
+    // 2. Read remaining body bytes if WebKit split headers & body across TCP packets
+    let body_start = header_end + 4;
+    let target_len = body_start.saturating_add(content_length.min(1_048_576));
+    while raw.len() < target_len {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => raw.extend_from_slice(&chunk[..n]),
+            Err(_) => break,
+        }
+    }
+
+    let first = header_str.lines().next().unwrap_or("");
     let mut parts = first.split_whitespace();
-    let method = parts.next().unwrap_or("GET");
-    let path = parts.next().unwrap_or("/");
+    let method = parts.next().unwrap_or("GET").to_string();
+    let path = parts.next().unwrap_or("/").to_string();
+    let body_end = target_len.min(raw.len());
+    let body = String::from_utf8_lossy(&raw[body_start..body_end])
+        .trim()
+        .to_string();
 
-    let body = req
-        .split_once("\r\n\r\n")
-        .map(|(_, b)| b.trim())
-        .unwrap_or("");
+    Some((method, path, body))
+}
 
-    match (method, path) {
+fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<AppShared>>) {
+    let Some((method, path, body)) = read_http_request(&mut stream) else {
+        return;
+    };
+
+    match (method.as_str(), path.as_str()) {
         ("GET", "/") | ("GET", "/index.html") => {
             respond(&mut stream, "200 OK", "text/html; charset=utf-8", INDEX_HTML.as_bytes());
         }
@@ -167,6 +207,7 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<AppShared>>) {
                         media: g.media.clone(),
                         island_running: is_island_running(),
                         island_config: load_config(),
+                        monitors: list_monitors(),
                     };
                     serde_json::to_string(&payload).unwrap_or_else(|_| "{}".to_string())
                 }
@@ -200,12 +241,15 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<AppShared>>) {
             respond(&mut stream, "200 OK", "application/json", json.as_bytes());
         }
         ("POST", "/api/config") => {
-            let res = match serde_json::from_str::<IslandConfig>(body) {
+            let prev = load_config();
+            let res = match serde_json::from_str::<IslandConfig>(&body) {
                 Ok(raw) => {
                     let cfg = raw.sanitized();
                     match save_config(&cfg) {
                         Ok(()) => {
-                            // Live island polls config every 90ms and moves/resizes smoothly in place
+                            if prev.monitor != cfg.monitor && is_island_running() {
+                                let _ = start_island();
+                            }
                             let fresh_ai = collect_ai_usage(&cfg);
                             if let Ok(mut g) = state.lock() {
                                 g.ai = fresh_ai;
@@ -254,7 +298,7 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<AppShared>>) {
             });
         }
         ("POST", "/api/media") => {
-            let res = match serde_json::from_str::<MediaActionRequest>(body) {
+            let res = match serde_json::from_str::<MediaActionRequest>(&body) {
                 Ok(req) => {
                     let tracker = state.lock().ok().map(|g| Arc::clone(&g.media_tracker));
                     match tracker.map(|t| t.control(&req.action)) {
@@ -268,7 +312,7 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<AppShared>>) {
             respond(&mut stream, "200 OK", "application/json", res.as_bytes());
         }
         ("POST", "/api/fan") => {
-            let res = match serde_json::from_str::<FanRequest>(body) {
+            let res = match serde_json::from_str::<FanRequest>(&body) {
                 Ok(req) => {
                     let (c, g) = if req.cpu == 0 && req.gpu == 0 {
                         (0, 0)
@@ -290,7 +334,7 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<AppShared>>) {
             respond(&mut stream, "200 OK", "application/json", res.as_bytes());
         }
         ("POST", "/api/profile") => {
-            let res = match serde_json::from_str::<ProfileRequest>(body) {
+            let res = match serde_json::from_str::<ProfileRequest>(&body) {
                 Ok(req) => match set_profile(&req.profile) {
                     Ok(()) => {
                         if let Ok(mut guard) = state.lock() {
@@ -310,7 +354,7 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<AppShared>>) {
             respond(&mut stream, "200 OK", "application/json", res.as_bytes());
         }
         ("POST", "/api/process/kill") => {
-            let res = match serde_json::from_str::<KillRequest>(body) {
+            let res = match serde_json::from_str::<KillRequest>(&body) {
                 Ok(req) => match kill_process(req.pid, req.force) {
                     Ok(()) => serde_json::json!({ "ok": true, "pid": req.pid, "force": req.force }).to_string(),
                     Err(e) => serde_json::json!({ "ok": false, "error": e }).to_string(),

@@ -5,10 +5,21 @@ use std::path::PathBuf;
 use std::process::Command;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct MonitorInfo {
+    pub index: usize,
+    pub name: String,
+    pub width: i32,
+    pub height: i32,
+    pub primary: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct IslandConfig {
     /// "top-center" | "top-left" | "top-right" | "bottom-center" | "bottom-left" | "bottom-right"
     pub position: String,
+    /// "primary" | "all" | "0" | "1" | ...
+    pub monitor: String,
     /// Vertical offset in px from top/bottom edge (0 = flush at very top edge)
     pub offset_y: i32,
     /// Horizontal offset in px (can be negative or positive for fine manual positioning)
@@ -37,6 +48,7 @@ impl Default for IslandConfig {
     fn default() -> Self {
         Self {
             position: "top-center".to_string(),
+            monitor: "primary".to_string(),
             offset_y: 2,
             offset_x: 0,
             width: 540,
@@ -69,6 +81,9 @@ impl IslandConfig {
         ];
         if !valid_pos.contains(&self.position.as_str()) {
             self.position = "top-center".to_string();
+        }
+        if self.monitor != "primary" && self.monitor != "all" && self.monitor.parse::<usize>().is_err() {
+            self.monitor = "primary".to_string();
         }
         if !["auto", "lyrics", "ai"].contains(&self.mode.as_str()) {
             self.mode = "auto".to_string();
@@ -164,6 +179,51 @@ pub fn stop_island() -> bool {
         clear_island_pid();
         false
     }
+}
+
+pub fn list_monitors() -> Vec<MonitorInfo> {
+    let mut out_list = Vec::new();
+    if let Ok(out) = Command::new("xrandr").arg("--listmonitors").output() {
+        if out.status.success() {
+            let text = String::from_utf8_lossy(&out.stdout);
+            for line in text.lines().skip(1) {
+                let parts: Vec<&str> = line.split_whitespace().collect();
+                if parts.len() < 4 {
+                    continue;
+                }
+                let index = parts[0].trim_end_matches(':').parse::<usize>().unwrap_or(out_list.len());
+                let primary = parts[1].contains('*');
+                let name = parts[3].to_string();
+                // Parse W/mmxH/mm+X+Y
+                let geom = parts[2];
+                let (w, h) = geom
+                    .split_once('x')
+                    .map(|(ws, rest)| {
+                        let w = ws.split('/').next().and_then(|s| s.parse().ok()).unwrap_or(1920);
+                        let h = rest.split('/').next().and_then(|s| s.parse().ok()).unwrap_or(1080);
+                        (w, h)
+                    })
+                    .unwrap_or((1920, 1080));
+                out_list.push(MonitorInfo {
+                    index,
+                    name,
+                    width: w,
+                    height: h,
+                    primary,
+                });
+            }
+        }
+    }
+    if out_list.is_empty() {
+        out_list.push(MonitorInfo {
+            index: 0,
+            name: "Primary".to_string(),
+            width: 1920,
+            height: 1080,
+            primary: true,
+        });
+    }
+    out_list
 }
 
 pub fn start_island() -> Result<(), String> {

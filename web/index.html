@@ -1202,6 +1202,9 @@
           </label>
         </div>
 
+        <div style="font-size:12px; color:var(--text-3); margin-bottom:6px;">Monitor / Display</div>
+        <div class="segmented full" id="island-monitor-seg" style="margin-bottom:12px;"></div>
+
         <div style="font-size:12px; color:var(--text-3); margin-bottom:8px;">Screen Position</div>
         <div class="pos-grid" id="pos-grid">
           <button class="pos-btn" data-pos="top-left">Top Left</button>
@@ -1388,7 +1391,7 @@ function saveIslandConfig(immediate = false, silent = false) {
   else cfgSaveTimer = setTimeout(run, 180);
 }
 
-function syncIslandSettingsUI(cfg, running) {
+function syncIslandSettingsUI(cfg, running, monitors) {
   $("island-vis-switch").classList.toggle("on", !!running);
   $("island-vis-label").textContent = running ? "Visible" : "Hidden";
   $("island-pill-text").textContent = running ? "Island On" : "Dynamic Island";
@@ -1399,6 +1402,39 @@ function syncIslandSettingsUI(cfg, running) {
   if (!islandCfg) {
     islandCfg = { ...cfg };
   }
+
+  // Build Monitor selector options
+  const monSeg = $("island-monitor-seg");
+  const monOpts = [
+    ...(monitors || []).map((m) => ({
+      key: String(m.index),
+      label: m.primary ? `${m.name} ★` : m.name,
+    })),
+    { key: "all", label: "All Monitors" },
+  ];
+  const sig = monOpts.map((o) => o.key).join("|");
+  if (monSeg.dataset.sig !== sig) {
+    monSeg.dataset.sig = sig;
+    monSeg.innerHTML = "";
+    monOpts.forEach((o) => {
+      const btn = document.createElement("button");
+      btn.textContent = o.label;
+      btn.dataset.mon = o.key;
+      btn.onclick = () => {
+        if (!islandCfg) return;
+        islandCfg.monitor = o.key;
+        syncIslandSettingsUI(islandCfg, lastData && lastData.island_running, lastData && lastData.monitors);
+        saveIslandConfig(true);
+      };
+      monSeg.appendChild(btn);
+    });
+  }
+  const activeMon = islandCfg.monitor === "primary"
+    ? String((monitors || []).find((m) => m.primary)?.index ?? 0)
+    : islandCfg.monitor;
+  monSeg.querySelectorAll("button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.mon === activeMon);
+  });
 
   document.querySelectorAll("#pos-grid button").forEach((b) => {
     b.classList.toggle("active", b.dataset.pos === islandCfg.position);
@@ -1990,7 +2026,7 @@ function render(d) {
   $("net-tx-tot").textContent = `Total ↑ ${fmtBytes(d.network.tx_total_bytes)}`;
 
   renderProcesses(d.processes, d.meta.self_pid);
-  syncIslandSettingsUI(d.island_config, d.island_running);
+  syncIslandSettingsUI(d.island_config, d.island_running, d.monitors);
 
 function fmtResetFull(secs) {
   if (!secs || secs <= 0) return "Ready";

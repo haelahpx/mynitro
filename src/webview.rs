@@ -20,12 +20,16 @@ struct GdkRectangle {
     height: c_int,
 }
 
-struct LiveIslandState {
+struct IslandWindowEntry {
     window: *mut c_void,
     monitor: GdkRectangle,
     last_x: c_int,
     last_y: c_int,
     last_w: c_int,
+}
+
+struct LiveIslandState {
+    entries: Vec<IslandWindowEntry>,
     move_fn: unsafe extern "C" fn(*mut c_void, c_int, c_int),
     resize_fn: unsafe extern "C" fn(*mut c_void, c_int, c_int),
 }
@@ -52,15 +56,17 @@ fn compute_island_rect(mon: GdkRectangle, cfg: &IslandConfig) -> (c_int, c_int, 
 unsafe extern "C" fn sync_island_geometry(user_data: *mut c_void) -> c_int {
     let st = &mut *(user_data as *mut LiveIslandState);
     let cfg = load_config();
-    let (x, y, w) = compute_island_rect(st.monitor, &cfg);
-    if w != st.last_w {
-        (st.resize_fn)(st.window, w, ISLAND_H);
-        st.last_w = w;
-    }
-    if x != st.last_x || y != st.last_y {
-        (st.move_fn)(st.window, x, y);
-        st.last_x = x;
-        st.last_y = y;
+    for entry in &mut st.entries {
+        let (x, y, w) = compute_island_rect(entry.monitor, &cfg);
+        if w != entry.last_w {
+            (st.resize_fn)(entry.window, w, ISLAND_H);
+            entry.last_w = w;
+        }
+        if x != entry.last_x || y != entry.last_y {
+            (st.move_fn)(entry.window, x, y);
+            entry.last_x = x;
+            entry.last_y = y;
+        }
     }
     1 // G_SOURCE_CONTINUE
 }
@@ -78,7 +84,11 @@ pub fn run_window(url: &str, island: bool, cfg: &IslandConfig) {
         let g_set_prgname: Symbol<unsafe extern "C" fn(*const c_char)> =
             glib.get(b"g_set_prgname\0").unwrap();
         let g_timeout_add: Symbol<
-            unsafe extern "C" fn(c_uint, unsafe extern "C" fn(*mut c_void) -> c_int, *mut c_void) -> c_uint,
+            unsafe extern "C" fn(
+                c_uint,
+                unsafe extern "C" fn(*mut c_void) -> c_int,
+                *mut c_void,
+            ) -> c_uint,
         > = glib.get(b"g_timeout_add\0").unwrap();
         let g_signal_connect_data: Symbol<
             unsafe extern "C" fn(
@@ -143,6 +153,8 @@ pub fn run_window(url: &str, island: bool, cfg: &IslandConfig) {
             gdk.get(b"gdk_screen_get_rgba_visual\0").unwrap();
         let gdk_display_get_default: Symbol<unsafe extern "C" fn() -> *mut c_void> =
             gdk.get(b"gdk_display_get_default\0").unwrap();
+        let gdk_display_get_n_monitors: Symbol<unsafe extern "C" fn(*mut c_void) -> c_int> =
+            gdk.get(b"gdk_display_get_n_monitors\0").unwrap();
         let gdk_display_get_primary_monitor: Symbol<
             unsafe extern "C" fn(*mut c_void) -> *mut c_void,
         > = gdk.get(b"gdk_display_get_primary_monitor\0").unwrap();
@@ -179,37 +191,81 @@ pub fn run_window(url: &str, island: bool, cfg: &IslandConfig) {
             g_object_set_int(settings, dark_prop.as_ptr(), 1, ptr::null());
         }
 
-        // GTK_WINDOW_POPUP (1) for Island = override-redirect overlay:
-        // - sits at y=0 (very top edge, not clamped by top bar)
-        // - hidden from dock/taskbar, Alt+Tab, and Activities Overview
-        let window = gtk_window_new(if island { 1 } else { 0 });
         let title = CString::new(if island { "MyNitro Island" } else { "MyNitro" }).unwrap();
         let icon = CString::new("mynitro").unwrap();
-        gtk_window_set_title(window, title.as_ptr());
-        gtk_window_set_icon_name(window, icon.as_ptr());
+        let destroy_sig = CString::new("destroy").unwrap();
+        let uri = CString::new(url).unwrap();
 
-        let mut live_state: Option<Box<LiveIslandState>> = None;
+        if !island {
+            let window = gtk_window_new(0);
+            gtk_window_set_title(window, title.as_ptr());
+            gtk_window_set_icon_name(window, icon.as_ptr());
+            gtk_window_set_default_size(window, 1360, 860);
+            gtk_window_maximize(window);
 
-        if island {
-            let mut geo = GdkRectangle {
-                x: 0,
-                y: 0,
-                width: 1920,
-                height: 1080,
-            };
-            let display = gdk_display_get_default();
-            if !display.is_null() {
-                let mut mon = gdk_display_get_primary_monitor(display);
-                if mon.is_null() {
-                    mon = gdk_display_get_monitor(display, 0);
-                }
+            g_signal_connect_data(
+                window,
+                destroy_sig.as_ptr(),
+                *gtk_main_quit as *const c_void,
+                ptr::null_mut(),
+                ptr::null(),
+                0,
+            );
+
+            let webview = webkit_web_view_new();
+            let bg = GdkRGBA { red: 0.043, green: 0.043, blue: 0.051, alpha: 1.0 };
+            webkit_web_view_set_background_color(webview, &bg);
+            webkit_web_view_load_uri(webview, uri.as_ptr());
+            gtk_container_add(window, webview);
+            gtk_widget_show_all(window);
+            gtk_main();
+            return;
+        }
+
+        // Island mode: collect target monitor geometries
+        let mut target_monitors: Vec<GdkRectangle> = Vec::new();
+        let display = gdk_display_get_default();
+        if !display.is_null() {
+            let count = gdk_display_get_n_monitors(display).max(0);
+            let mut all_geos = Vec::new();
+            for i in 0..count {
+                let mon = gdk_display_get_monitor(display, i);
                 if !mon.is_null() {
+                    let mut geo = GdkRectangle { x: 0, y: 0, width: 1920, height: 1080 };
                     gdk_monitor_get_geometry(mon, &mut geo);
+                    all_geos.push(geo);
                 }
             }
 
-            let (x, y, w) = compute_island_rect(geo, cfg);
+            if cfg.monitor == "all" {
+                target_monitors = all_geos;
+            } else if let Ok(idx) = cfg.monitor.parse::<usize>() {
+                if let Some(g) = all_geos.get(idx).copied().or_else(|| all_geos.first().copied()) {
+                    target_monitors.push(g);
+                }
+            } else {
+                let mut mon = gdk_display_get_primary_monitor(display);
+                if mon.is_null() && count > 0 {
+                    mon = gdk_display_get_monitor(display, 0);
+                }
+                if !mon.is_null() {
+                    let mut geo = GdkRectangle { x: 0, y: 0, width: 1920, height: 1080 };
+                    gdk_monitor_get_geometry(mon, &mut geo);
+                    target_monitors.push(geo);
+                }
+            }
+        }
 
+        if target_monitors.is_empty() {
+            target_monitors.push(GdkRectangle { x: 0, y: 0, width: 1920, height: 1080 });
+        }
+
+        let mut entries = Vec::new();
+        for geo in target_monitors {
+            let (x, y, w) = compute_island_rect(geo, cfg);
+            let window = gtk_window_new(1); // GTK_WINDOW_POPUP
+            gtk_window_set_title(window, title.as_ptr());
+            gtk_window_set_icon_name(window, icon.as_ptr());
             gtk_window_set_decorated(window, 0);
             gtk_window_set_accept_focus(window, 0);
             gtk_window_set_keep_above(window, 1);
@@ -229,49 +285,41 @@ pub fn run_window(url: &str, island: bool, cfg: &IslandConfig) {
                 }
             }
 
-            live_state = Some(Box::new(LiveIslandState {
+            g_signal_connect_data(
+                window,
+                destroy_sig.as_ptr(),
+                *gtk_main_quit as *const c_void,
+                ptr::null_mut(),
+                ptr::null(),
+                0,
+            );
+
+            let webview = webkit_web_view_new();
+            let bg = GdkRGBA { red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0 };
+            webkit_web_view_set_background_color(webview, &bg);
+            webkit_web_view_load_uri(webview, uri.as_ptr());
+
+            gtk_container_add(window, webview);
+            gtk_widget_show_all(window);
+            gtk_window_move(window, x, y);
+
+            entries.push(IslandWindowEntry {
                 window,
                 monitor: geo,
                 last_x: x,
                 last_y: y,
                 last_w: w,
-                move_fn: *gtk_window_move,
-                resize_fn: *gtk_window_resize,
-            }));
-        } else {
-            gtk_window_set_default_size(window, 1360, 860);
-            gtk_window_maximize(window);
+            });
         }
 
-        let destroy_sig = CString::new("destroy").unwrap();
-        g_signal_connect_data(
-            window,
-            destroy_sig.as_ptr(),
-            *gtk_main_quit as *const c_void,
-            ptr::null_mut(),
-            ptr::null(),
-            0,
-        );
+        let mut live_state = Box::new(LiveIslandState {
+            entries,
+            move_fn: *gtk_window_move,
+            resize_fn: *gtk_window_resize,
+        });
 
-        let webview = webkit_web_view_new();
-        let bg = if island {
-            GdkRGBA { red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0 }
-        } else {
-            GdkRGBA { red: 0.043, green: 0.043, blue: 0.051, alpha: 1.0 }
-        };
-        webkit_web_view_set_background_color(webview, &bg);
-
-        let uri = CString::new(url).unwrap();
-        webkit_web_view_load_uri(webview, uri.as_ptr());
-
-        gtk_container_add(window, webview);
-        gtk_widget_show_all(window);
-
-        if let Some(ref mut st) = live_state {
-            gtk_window_move(window, st.last_x, st.last_y);
-            let ptr_state = (st.as_mut() as *mut LiveIslandState) as *mut c_void;
-            g_timeout_add(90, sync_island_geometry, ptr_state);
-        }
+        let ptr_state = (live_state.as_mut() as *mut LiveIslandState) as *mut c_void;
+        g_timeout_add(90, sync_island_geometry, ptr_state);
 
         gtk_main();
     }
