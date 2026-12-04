@@ -197,7 +197,8 @@ fn read_http_request(stream: &mut TcpStream) -> Option<(String, String, String)>
     let first = header_str.lines().next().unwrap_or("");
     let mut parts = first.split_whitespace();
     let method = parts.next().unwrap_or("GET").to_string();
-    let path = parts.next().unwrap_or("/").to_string();
+    let path_raw = parts.next().unwrap_or("/");
+    let path = path_raw.split('?').next().unwrap_or(path_raw).to_string();
     let body_end = target_len.min(raw.len());
     let body = String::from_utf8_lossy(&raw[body_start..body_end])
         .trim()

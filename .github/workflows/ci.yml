@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-check:
+    name: Build & Verify (Linux)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check shell scripts & extension metadata
+        run: |
+          bash -n install.sh
+          bash -n uninstall.sh
+          bash -n scripts/setup.sh
+          python3 -m json.tool gnome-extension/mynitro@haelahpx/metadata.json > /dev/null
+
+      - name: Run cargo check
+        run: cargo check --locked || cargo check
+
+      - name: Build optimized release binary
+        run: cargo build --release
+
+      - name: Package release archive
+        run: |
+          mkdir -p dist/mynitro
+          cp target/release/mynitro dist/mynitro/
+          cp install.sh uninstall.sh README.md dist/mynitro/
+          cp -r assets scripts gnome-extension dist/mynitro/
+          tar -czf mynitro-linux-x86_64.tar.gz -C dist mynitro
+          ls -lh target/release/mynitro mynitro-linux-x86_64.tar.gz
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mynitro-linux-x86_64
+          path: mynitro-linux-x86_64.tar.gz
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: mynitro-linux-x86_64.tar.gz
+          generate_release_notes: true

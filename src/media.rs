@@ -6,6 +6,12 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 #[derive(Clone, Debug, Default, Serialize)]
+pub struct LyricLine {
+    pub time: f64,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct MediaState {
     pub active: bool,
     pub status: String, // "Playing" | "Paused" | "Stopped"
@@ -19,6 +25,9 @@ pub struct MediaState {
     pub next_lyric: String,
     pub has_lyrics: bool,
     pub lyrics_loading: bool,
+    pub is_synced: bool,
+    pub current_line_index: Option<usize>,
+    pub lyrics_lines: Vec<LyricLine>,
 }
 
 #[derive(Clone, Debug)]
@@ -86,11 +95,22 @@ impl MediaTracker {
                     state.lyrics_loading = entry.loading;
                     if !entry.synced.is_empty() {
                         state.has_lyrics = true;
-                        let (cur, nxt) = pick_synced_line(&entry.synced, state.position_sec);
+                        state.is_synced = true;
+                        let (idx_opt, cur, nxt) = pick_synced_line(&entry.synced, state.position_sec);
+                        state.current_line_index = idx_opt;
                         state.current_lyric = cur;
                         state.next_lyric = nxt;
+                        state.lyrics_lines = entry
+                            .synced
+                            .iter()
+                            .map(|(t, s)| LyricLine {
+                                time: *t,
+                                text: s.clone(),
+                            })
+                            .collect();
                     } else if !entry.plain.is_empty() {
                         state.has_lyrics = true;
+                        state.is_synced = false;
                         let idx = if state.length_sec > 1.0 {
                             ((state.position_sec / state.length_sec) * entry.plain.len() as f64)
                                 .floor() as usize
@@ -98,8 +118,18 @@ impl MediaTracker {
                             0
                         };
                         let i = idx.min(entry.plain.len().saturating_sub(1));
+                        state.current_line_index = Some(i);
                         state.current_lyric = entry.plain[i].clone();
                         state.next_lyric = entry.plain.get(i + 1).cloned().unwrap_or_default();
+                        state.lyrics_lines = entry
+                            .plain
+                            .iter()
+                            .enumerate()
+                            .map(|(k, s)| LyricLine {
+                                time: k as f64,
+                                text: s.clone(),
+                            })
+                            .collect();
                     }
                 } else {
                     map.insert(
@@ -416,9 +446,9 @@ fn parse_lrc(lrc: &str) -> Vec<(f64, String)> {
     lines
 }
 
-fn pick_synced_line(synced: &[(f64, String)], pos: f64) -> (String, String) {
+fn pick_synced_line(synced: &[(f64, String)], pos: f64) -> (Option<usize>, String, String) {
     if synced.is_empty() {
-        return (String::new(), String::new());
+        return (None, String::new(), String::new());
     }
     let mut idx = None;
     for (i, (ts, _)) in synced.iter().enumerate() {
@@ -430,9 +460,10 @@ fn pick_synced_line(synced: &[(f64, String)], pos: f64) -> (String, String) {
     }
     match idx {
         Some(i) => (
+            Some(i),
             synced[i].1.clone(),
             synced.get(i + 1).map(|x| x.1.clone()).unwrap_or_default(),
         ),
-        None => (String::new(), synced[0].1.clone()),
+        None => (None, String::new(), synced[0].1.clone()),
     }
 }

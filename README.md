@@ -9,10 +9,21 @@
 </p>
 
 <p align="center">
+  <img src="https://img.shields.io/github/actions/workflow/status/haelahpx/mynitro/ci.yml?style=flat-square&label=CI" alt="CI" />
   <img src="https://img.shields.io/badge/Rust-Native-000000?style=flat-square&logo=rust" alt="Rust" />
   <img src="https://img.shields.io/badge/Platform-Linux-FCC624?style=flat-square&logo=linux&logoColor=black" alt="Linux" />
-  <img src="https://img.shields.io/badge/Binary-~600KB-30D158?style=flat-square" alt="Binary Size" />
+  <img src="https://img.shields.io/badge/Binary-~800KB-30D158?style=flat-square" alt="Binary Size" />
   <img src="https://img.shields.io/badge/License-MIT-0A84FF?style=flat-square" alt="MIT License" />
+</p>
+
+<p align="center">
+  <a href="https://haelahpx.github.io/mynitro/"><strong>Website &amp; Screenshots</strong></a> ·
+  <a href="#quick-install-all-linux-distributions">Quick Install</a> ·
+  <a href="#panel-integration-for-every-linux-desktop">Top Bar Setup</a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/overview.png" width="100%" alt="MyNitro Overview" />
 </p>
 
 ---

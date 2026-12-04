@@ -837,6 +837,72 @@
   .dpad button:hover { background: #36363a; border-color: var(--cyan); }
   .dpad button:active { transform: scale(0.93); }
 
+  /* Synced Karaoke Lyrics Stage */
+  .lyrics-stage {
+    position: relative;
+    height: 250px;
+    overflow-y: auto;
+    padding: 58px 18px;
+    text-align: center;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(transparent 0%, #000 18%, #000 82%, transparent 100%);
+    mask-image: linear-gradient(transparent 0%, #000 18%, #000 82%, transparent 100%);
+  }
+
+  .lyrics-stage::-webkit-scrollbar { display: none; }
+
+  .lyric-row {
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.5;
+    color: rgba(255, 255, 255, 0.32);
+    margin: 10px 0;
+    transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    transform: scale(0.96);
+  }
+
+  .lyric-row.past {
+    font-size: 15px;
+    color: rgba(255, 255, 255, 0.22);
+  }
+
+  .lyric-row.active {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: rgba(255, 255, 255, 0.42);
+    transform: scale(1.02);
+    margin: 16px 0;
+  }
+
+  .lyric-row.active .kw {
+    display: inline-block;
+    transition: color 0.18s ease, text-shadow 0.18s ease, transform 0.18s ease;
+  }
+
+  .lyric-row.active .kw.lit {
+    color: #ffffff;
+    text-shadow: 0 0 18px rgba(100, 210, 255, 0.38);
+  }
+
+  .lyric-row.active .kw.cur {
+    color: #64d2ff;
+    transform: translateY(-1px);
+    text-shadow: 0 0 22px rgba(100, 210, 255, 0.55);
+  }
+
+  .lyrics-empty {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-3);
+    font-size: 14px;
+    gap: 6px;
+  }
+
   @keyframes toastIn {
     from { opacity: 0; transform: translateX(16px); }
     to { opacity: 1; transform: translateX(0); }
@@ -1173,10 +1239,13 @@
           <span class="badge" id="media-player-badge">No Active Player</span>
         </div>
 
-        <div style="text-align:center; padding: 28px 16px;">
-          <div style="font-size:13px; color:var(--text-2); margin-bottom:10px;" id="media-track-meta">Play any song in Spotify, YouTube Music, Chrome, or Firefox to display live synced lyrics.</div>
-          <div style="font-size:28px; font-weight:600; letter-spacing:-0.02em; color:var(--text); min-height:40px;" id="media-lyric-cur">—</div>
-          <div style="font-size:15px; color:var(--text-3); margin-top:8px; min-height:22px;" id="media-lyric-next"></div>
+        <div style="margin-bottom:8px;">
+          <div style="font-size:15px; font-weight:600; color:var(--text);" id="media-track-title">Nothing Playing</div>
+          <div style="font-size:12.5px; color:var(--text-3); margin-top:2px;" id="media-track-artist">Play music in Spotify, YouTube Music, Chrome, or Firefox for live synced lyrics.</div>
+        </div>
+
+        <div class="lyrics-stage" id="lyrics-stage">
+          <div class="lyrics-empty">♪ Waiting for playback…</div>
         </div>
 
         <div>
@@ -1979,23 +2048,86 @@ function buildDisabledCard(reason) {
     });
   }
 
-  // Media & Synced Lyrics card
-  if (d.media && d.media.title) {
-    $("media-player-badge").textContent = `${d.media.player} · ${d.media.status}`;
-    $("media-track-meta").textContent = `${d.media.title}${d.media.artist ? " — " + d.media.artist : ""}`;
-    $("media-lyric-cur").textContent = d.media.current_lyric || (d.media.lyrics_loading ? "Fetching synced lyrics…" : "♪ Instrumental / No synced lyrics");
-    $("media-lyric-next").textContent = d.media.next_lyric || "";
-    const pct = d.media.length_sec > 0 ? Math.min(100, (d.media.position_sec / d.media.length_sec) * 100) : 0;
-    $("media-prog-bar").style.width = `${pct}%`;
-    $("media-time").textContent = `${fmtMmSs(d.media.position_sec)} / ${fmtMmSs(d.media.length_sec)}`;
-    $("media-play-btn").textContent = d.media.status === "Playing" ? "Pause" : "Play";
-  } else {
+  // Media & Karaoke Synced Lyrics Stage
+  renderLyricsStage(d.media);
+}
+
+let lastLyricsKey = "";
+let lastActiveLineIdx = -2;
+
+function renderLyricsStage(media) {
+  const stage = $("lyrics-stage");
+  if (!media || !media.title) {
     $("media-player-badge").textContent = "Idle";
-    $("media-track-meta").textContent = "Play any song in Spotify, YouTube Music, Chrome, or Firefox to display live synced lyrics.";
-    $("media-lyric-cur").textContent = "—";
-    $("media-lyric-next").textContent = "";
+    $("media-track-title").textContent = "Nothing Playing";
+    $("media-track-artist").textContent = "Play music in Spotify, YouTube Music, Chrome, or Firefox for live synced lyrics.";
     $("media-prog-bar").style.width = "0%";
     $("media-time").textContent = "0:00 / 0:00";
+    if (lastLyricsKey !== "__empty__") {
+      lastLyricsKey = "__empty__";
+      lastActiveLineIdx = -2;
+      stage.innerHTML = `<div class="lyrics-empty">♪ Waiting for playback…</div>`;
+    }
+    return;
+  }
+
+  $("media-player-badge").textContent = `${media.player} · ${media.status}`;
+  $("media-track-title").textContent = media.title;
+  $("media-track-artist").textContent = media.artist || media.album || media.player;
+  const pct = media.length_sec > 0 ? Math.min(100, (media.position_sec / media.length_sec) * 100) : 0;
+  $("media-prog-bar").style.width = `${pct}%`;
+  $("media-time").textContent = `${fmtMmSs(media.position_sec)} / ${fmtMmSs(media.length_sec)}`;
+  $("media-play-btn").textContent = media.status === "Playing" ? "Pause" : "Play";
+
+  const lines = media.lyrics_lines || [];
+  const key = `${media.title}||${media.artist}||${lines.length}`;
+  if (key !== lastLyricsKey) {
+    lastLyricsKey = key;
+    lastActiveLineIdx = -2;
+    if (lines.length === 0) {
+      stage.innerHTML = `<div class="lyrics-empty">${media.lyrics_loading ? "Syncing lyrics…" : "♪ Instrumental / No synced lyrics found"}</div>`;
+      return;
+    }
+    stage.innerHTML = lines.map((l, idx) => `<div class="lyric-row" data-idx="${idx}">${escapeHtml(l.text)}</div>`).join("");
+  }
+
+  if (lines.length === 0) return;
+
+  const activeIdx = media.current_line_index != null ? media.current_line_index : 0;
+  const rows = stage.querySelectorAll(".lyric-row");
+
+  // Estimate word-by-word karaoke progress within the active line
+  let wordProgress = 1.0;
+  if (media.is_synced && lines[activeIdx]) {
+    const startT = lines[activeIdx].time;
+    const nextT = lines[activeIdx + 1] ? lines[activeIdx + 1].time : (media.length_sec || startT + 4.0);
+    const span = Math.max(0.8, Math.min(12.0, nextT - startT));
+    wordProgress = Math.max(0, Math.min(1, (media.position_sec - startT) / span));
+  }
+
+  rows.forEach((row, i) => {
+    const isPast = i < activeIdx;
+    const isActive = i === activeIdx;
+    row.classList.toggle("past", isPast);
+    row.classList.toggle("active", isActive);
+    if (isActive) {
+      const words = lines[i].text.split(/\s+/).filter(Boolean);
+      const litCount = Math.ceil(wordProgress * words.length);
+      row.innerHTML = words.map((w, wi) => {
+        const cls = wi + 1 < litCount ? "kw lit" : wi + 1 === litCount ? "kw cur" : "kw";
+        return `<span class="${cls}">${escapeHtml(w)}</span>`;
+      }).join(" ");
+    } else if (row.querySelector(".kw")) {
+      row.textContent = lines[i].text;
+    }
+  });
+
+  if (activeIdx !== lastActiveLineIdx) {
+    lastActiveLineIdx = activeIdx;
+    const activeEl = rows[activeIdx];
+    if (activeEl) {
+      activeEl.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
   }
 }
 
@@ -2016,6 +2148,12 @@ async function poll() {
 
 poll();
 setInterval(poll, 1000);
+
+const initTab = new URLSearchParams(location.search).get("tab");
+if (initTab && $("view-" + initTab)) {
+  const b = document.querySelector(`.topbar .segmented button[data-tab="${initTab}"]`);
+  if (b) b.click();
+}
 </script>
 </body>
 </html>

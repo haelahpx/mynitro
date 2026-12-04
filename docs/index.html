@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MyNitro — Lightweight Linux System Monitor, AI Quota &amp; Live Lyrics</title>
+<meta name="description" content="Native Rust system monitor, task manager, fan controller, real-time AI quota tracker, and synced lyrics bar for Linux." />
+<link rel="icon" type="image/svg+xml" href="mynitro.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #09090b;
+    --surface: rgba(24, 24, 27, 0.82);
+    --border: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text: #f5f5f7;
+    --text-2: #a1a1aa;
+    --text-3: #71717a;
+    --cyan: #64d2ff;
+    --green: #30d158;
+    --red: #ff453a;
+    --orange: #ff9f0a;
+    --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    line-height: 1.6;
+    background-image:
+      radial-gradient(900px 500px at 20% -5%, rgba(255, 69, 58, 0.12), transparent 60%),
+      radial-gradient(900px 500px at 80% -5%, rgba(100, 210, 255, 0.11), transparent 60%);
+    background-attachment: fixed;
+  }
+
+  a { color: inherit; text-decoration: none; }
+
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+
+  /* Nav */
+  nav {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: rgba(9, 9, 11, 0.78);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .nav-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 64px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 16px;
+    letter-spacing: -0.02em;
+  }
+
+  .brand img { width: 30px; height: 30px; border-radius: 8px; }
+
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    font-size: 14px;
+    color: var(--text-2);
+  }
+
+  .nav-links a:hover { color: var(--text); }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 18px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text);
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+
+  .btn:hover { background: rgba(255, 255, 255, 0.12); border-color: var(--border-strong); }
+
+  .btn.primary {
+    background: var(--text);
+    color: #09090b;
+    border-color: var(--text);
+  }
+
+  .btn.primary:hover { background: #e4e4e7; }
+
+  /* Hero */
+  .hero {
+    padding: 72px 0 48px;
+    text-align: center;
+  }
+
+  .pill-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border);
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-2);
+    margin-bottom: 22px;
+  }
+
+  .pill-badge .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+  }
+
+  .hero h1 {
+    font-size: clamp(34px, 5vw, 56px);
+    font-weight: 700;
+    letter-spacing: -0.035em;
+    line-height: 1.08;
+    max-width: 820px;
+    margin: 0 auto 18px;
+    background: linear-gradient(180deg, #ffffff 35%, #a1a1aa 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .hero p {
+    font-size: 17px;
+    color: var(--text-2);
+    max-width: 640px;
+    margin: 0 auto 28px;
+  }
+
+  .hero-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+  }
+
+  .cmd-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    background: rgba(18, 18, 22, 0.92);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 14px 10px 18px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px;
+    color: var(--cyan);
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .copy-btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 7px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .copy-btn:hover { background: rgba(255, 255, 255, 0.16); }
+
+  /* Showcase */
+  .showcase { padding: 28px 0 64px; }
+
+  .tab-bar {
+    display: inline-flex;
+    background: rgba(18, 18, 22, 0.9);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 4px;
+    gap: 4px;
+    margin-bottom: 20px;
+  }
+
+  .tab-bar button {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-2);
+    font-family: var(--font);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 8px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+
+  .tab-bar button.active {
+    background: #2c2c30;
+    color: var(--text);
+    font-weight: 600;
+    border-color: var(--border-strong);
+  }
+
+  .window-frame {
+    border-radius: 18px;
+    border: 1px solid var(--border-strong);
+    background: #111114;
+    overflow: hidden;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.65);
+  }
+
+  .window-chrome {
+    height: 36px;
+    background: #18181b;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px;
+    font-size: 12px;
+    color: var(--text-3);
+  }
+
+  .chrome-dots { display: flex; gap: 7px; }
+  .chrome-dots span { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,0.14); }
+
+  .window-frame img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  /* Features Grid */
+  .section { padding: 56px 0; }
+
+  .section-head {
+    text-align: center;
+    margin-bottom: 36px;
+  }
+
+  .section-head h2 {
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    margin-bottom: 8px;
+  }
+
+  .section-head p { color: var(--text-2); font-size: 15px; }
+
+  .bento {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  @media (max-width: 900px) {
+    .bento { grid-template-columns: 1fr; }
+    .nav-links { display: none; }
+  }
+
+  .f-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 22px;
+    transition: border-color 0.2s ease, transform 0.2s ease;
+  }
+
+  .f-card:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+
+  .f-tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(100, 210, 255, 0.13);
+    color: var(--cyan);
+    margin-bottom: 12px;
+  }
+
+  .f-card h3 { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+  .f-card p { font-size: 13.5px; color: var(--text-2); line-height: 1.55; }
+
+  /* Install Section */
+  .install-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 24px;
+    max-width: 820px;
+    margin: 0 auto;
+  }
+
+  pre {
+    background: #0d0d10;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px;
+    color: #e4e4e7;
+    margin-top: 12px;
+  }
+
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 32px 0;
+    text-align: center;
+    font-size: 13px;
+    color: var(--text-3);
+    margin-top: 40px;
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap nav-inner">
+    <a class="brand" href="#">
+      <img src="mynitro.svg" alt="MyNitro" />
+      <span>MyNitro</span>
+    </a>
+    <div class="nav-links">
+      <a href="#showcase">Showcase</a>
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a class="btn" href="https://github.com/haelahpx/mynitro" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<main class="wrap">
+  <section class="hero">
+    <div class="pill-badge">
+      <span class="dot"></span>
+      <span>Native Rust · ~800 KB Binary · Works on Every Linux Distro</span>
+    </div>
+    <h1>System Telemetry, AI Quotas &amp; Live Lyrics in One Native App.</h1>
+    <p>
+      Built in Rust with a native WebKitGTK interface and GNOME Top Bar / Waybar integration.
+      Zero Electron bloat — monitor CPU, GPU, storage, processes, server-side AI quotas, and synced karaoke lyrics effortlessly.
+    </p>
+    <div class="hero-actions">
+      <a class="btn primary" href="#install">Install on Linux</a>
+      <a class="btn" href="https://github.com/haelahpx/mynitro" target="_blank" rel="noopener">View Source on GitHub</a>
+    </div>
+    <div class="cmd-bar">
+      <span id="quick-cmd">git clone https://github.com/haelahpx/mynitro.git &amp;&amp; cd mynitro &amp;&amp; ./install.sh</span>
+      <button class="copy-btn" onclick="copyText('quick-cmd', this)">Copy</button>
+    </div>
+  </section>
+
+  <section class="showcase" id="showcase" style="text-align:center;">
+    <div class="tab-bar" id="shot-tabs">
+      <button class="active" data-img="screenshots/overview.png" data-title="MyNitro — System Overview">System Overview</button>
+      <button data-img="screenshots/ai-media.png" data-title="MyNitro — AI Quotas &amp; Live Lyrics">AI Quotas &amp; Live Lyrics</button>
+      <button data-img="screenshots/tasks.png" data-title="MyNitro — Task Manager">Task Manager</button>
+    </div>
+
+    <div class="window-frame">
+      <div class="window-chrome">
+        <div class="chrome-dots"><span></span><span></span><span></span></div>
+        <span id="shot-title">MyNitro — System Overview</span>
+        <span style="width:44px"></span>
+      </div>
+      <img id="shot-img" src="screenshots/overview.png" alt="MyNitro Linux Dashboard Screenshot" />
+    </div>
+  </section>
+
+  <section class="section" id="features">
+    <div class="section-head">
+      <h2>Everything Useful. Zero Bloat.</h2>
+      <p>Designed to stay under 1 MB while delivering real-time diagnostics across any Linux machine.</p>
+    </div>
+    <div class="bento">
+      <div class="f-card">
+        <span class="f-tag">Lyrics Engine</span>
+        <h3>Karaoke Lyrics &amp; Scrolling Top Bar</h3>
+        <p>Detects Spotify, YouTube Music, Chrome, or Firefox via MPRIS D-Bus, syncs timestamped lyrics from LRCLIB, highlights words live in the app, and scrolls long lines smoothly in GNOME's top bar.</p>
+      </div>
+      <div class="f-card">
+        <span class="f-tag">AI Quotas</span>
+        <h3>Real Server-Side 5h &amp; Weekly Rings</h3>
+        <p>Displays real remaining quota and refresh countdowns for Gemini, Claude Code, and GPT / Codex — automatically marking inactive subscriptions as disabled with zero guessed numbers.</p>
+      </div>
+      <div class="f-card">
+        <span class="f-tag">Universal Linux</span>
+        <h3>Works on Any Laptop or Desktop</h3>
+        <p>Auto-detects NVIDIA, AMD, and Intel GPUs, thermal sensors, NVMe temps, all mounted disks, battery health, and network speeds — plus hardware fan curves on Acer WMI devices.</p>
+      </div>
+      <div class="f-card">
+        <span class="f-tag">Task Manager</span>
+        <h3>Inspect &amp; Terminate Processes</h3>
+        <p>Searchable, sortable live process table with graceful End Task (SIGTERM) and Force Kill (SIGKILL) confirmation dialogs and safety guards for critical system processes.</p>
+      </div>
+      <div class="f-card">
+        <span class="f-tag">Every Desktop</span>
+        <h3>GNOME, Waybar, KDE &amp; Polybar</h3>
+        <p>Includes a native GNOME Shell 45–49 Top Bar extension plus built-in <code>--waybar</code> JSON and <code>--status</code> CLI modes for Hyprland, Sway, KDE Plasma, XFCE, and Polybar.</p>
+      </div>
+      <div class="f-card">
+        <span class="f-tag">Performance</span>
+        <h3>Lightweight Rust + Systemd Daemon</h3>
+        <p>Single stripped native binary (~800 KB) with a quiet background daemon (<code>mynitro-daemon.service</code>) using minimal memory and zero background CPU spikes.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="install">
+    <div class="section-head">
+      <h2>Install in One Command</h2>
+      <p>Automatically detects Fedora (dnf), Ubuntu/Debian (apt), Arch (pacman), and openSUSE (zypper).</p>
+    </div>
+
+    <div class="install-box">
+      <div class="tab-bar" id="install-tabs" style="margin-bottom:8px;">
+        <button class="active" data-panel="inst-linux">All Linux Distros</button>
+        <button data-panel="inst-waybar">Waybar (Hyprland / Sway)</button>
+        <button data-panel="inst-polybar">Polybar / KDE / XFCE</button>
+      </div>
+
+      <div id="inst-linux" class="inst-panel">
+        <pre><code>git clone https://github.com/haelahpx/mynitro.git
+cd mynitro
+chmod +x install.sh
+./install.sh
+
+# Optional (Acer Nitro / Predator passwordless fan control):
+sudo ./scripts/setup.sh</code></pre>
+      </div>
+
+      <div id="inst-waybar" class="inst-panel" style="display:none;">
+        <pre><code>"custom/mynitro": {
+  "exec": "mynitro --waybar",
+  "return-type": "json",
+  "interval": 1,
+  "on-click": "mynitro"
+}</code></pre>
+      </div>
+
+      <div id="inst-polybar" class="inst-panel" style="display:none;">
+        <pre><code># Single-line live lyrics / AI quota / CPU temp output:
+mynitro --status</code></pre>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    MyNitro · Open Source under the MIT License · <a href="https://github.com/haelahpx/mynitro" style="color:var(--text-2);">github.com/haelahpx/mynitro</a>
+  </div>
+</footer>
+
+<script>
+document.querySelectorAll("#shot-tabs button").forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll("#shot-tabs button").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("shot-img").src = btn.dataset.img;
+    document.getElementById("shot-title").textContent = btn.dataset.title;
+  };
+});
+
+document.querySelectorAll("#install-tabs button").forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll("#install-tabs button").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    document.querySelectorAll(".inst-panel").forEach((p) => (p.style.display = "none"));
+    document.getElementById(btn.dataset.panel).style.display = "block";
+  };
+});
+
+function copyText(id, btn) {
+  const txt = document.getElementById(id).textContent;
+  navigator.clipboard.writeText(txt).then(() => {
+    const old = btn.textContent;
+    btn.textContent = "Copied!";
+    setTimeout(() => (btn.textContent = old), 1600);
+  });
+}
+</script>
+</body>
+</html>

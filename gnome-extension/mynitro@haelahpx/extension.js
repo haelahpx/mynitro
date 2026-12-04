@@ -37,6 +37,10 @@ export default class MyNitroExtension extends Extension {
         this._decoder = new TextDecoder('utf-8');
         this._currentPos = 'center';
         this._inFlight = false;
+        this._marqueeFull = '';
+        this._marqueeMax = 52;
+        this._marqueeOffset = 0;
+        this._marqueeHold = 0;
 
         this._buildIndicator(this._currentPos);
 
@@ -45,12 +49,20 @@ export default class MyNitroExtension extends Extension {
             this._poll();
             return GLib.SOURCE_CONTINUE;
         });
+        this._marqueeId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 180, () => {
+            this._tickMarquee();
+            return GLib.SOURCE_CONTINUE;
+        });
     }
 
     disable() {
         if (this._timerId) {
             GLib.source_remove(this._timerId);
             this._timerId = null;
+        }
+        if (this._marqueeId) {
+            GLib.source_remove(this._marqueeId);
+            this._marqueeId = null;
         }
         if (this._indicator) {
             this._indicator.destroy();
@@ -194,6 +206,29 @@ export default class MyNitroExtension extends Extension {
         });
     }
 
+    _tickMarquee() {
+        if (!this._barLabel || !this._marqueeFull) return;
+        const full = this._marqueeFull;
+        const max = this._marqueeMax;
+        if (full.length <= max) return;
+
+        if (this._marqueeHold > 0) {
+            this._marqueeHold--;
+            return;
+        }
+
+        const overflow = full.length - max;
+        this._marqueeOffset++;
+        if (this._marqueeOffset > overflow) {
+            this._marqueeOffset = 0;
+            this._marqueeHold = 7;
+        } else if (this._marqueeOffset === overflow) {
+            this._marqueeHold = 7;
+        }
+        const slice = full.slice(this._marqueeOffset, this._marqueeOffset + max);
+        this._barLabel.set_text(`♪  ${slice}`);
+    }
+
     _render(d) {
         const cfg = d.config || {};
         const desiredPos = cfg.bar_position || 'center';
@@ -205,14 +240,22 @@ export default class MyNitroExtension extends Extension {
         const maxChars = cfg.max_lyric_chars || 52;
         const isPlaying = d.media && d.media.status === 'Playing' && d.media.title;
 
-        // Top Bar Text
+        // Top Bar Text (with smooth marquee for long lyrics)
         if (isPlaying && cfg.show_lyrics !== false) {
-            const line = d.media.current_lyric
-                ? `♪  ${d.media.current_lyric}`
-                : `♪  ${d.media.title}${d.media.artist ? ' — ' + d.media.artist : ''}`;
+            const rawLine = d.media.current_lyric
+                ? d.media.current_lyric
+                : `${d.media.title}${d.media.artist ? ' — ' + d.media.artist : ''}`;
             this._barLabel.set_style_class_name('mynitro-bar-lyric');
-            this._barLabel.set_text(clipText(line, maxChars));
+            this._marqueeMax = maxChars;
+            if (rawLine !== this._marqueeFull) {
+                this._marqueeFull = rawLine;
+                this._marqueeOffset = 0;
+                this._marqueeHold = 6;
+                this._barLabel.set_text(`♪  ${rawLine.slice(0, maxChars)}`);
+            }
         } else {
+            this._marqueeFull = '';
+            this._marqueeOffset = 0;
             const parts = [];
             if (cfg.show_ai !== false && d.ai) {
                 if (cfg.show_claude !== false && d.ai.claude.enabled)

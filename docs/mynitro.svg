@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Dark titanium squircle base -->
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2C2C30"/>
+      <stop offset="50%" stop-color="#1A1A1D"/>
+      <stop offset="100%" stop-color="#0F0F11"/>
+    </linearGradient>
+
+    <!-- Delicate top glass rim -->
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.35"/>
+    </linearGradient>
+
+    <!-- Soft ambient crimson glow behind turbine -->
+    <radialGradient id="glow" cx="50%" cy="50%" r="45%">
+      <stop offset="0%" stop-color="#FF453A" stop-opacity="0.42"/>
+      <stop offset="50%" stop-color="#FF453A" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#FF453A" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Machined silver-titanium swept blade -->
+    <linearGradient id="blade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="55%" stop-color="#D1D1D6"/>
+      <stop offset="100%" stop-color="#8E8E93"/>
+    </linearGradient>
+
+    <!-- Outer anodized ring -->
+    <linearGradient id="ring" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+    </linearGradient>
+
+    <!-- Center core -->
+    <radialGradient id="core" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#FF6961"/>
+      <stop offset="55%" stop-color="#FF453A"/>
+      <stop offset="100%" stop-color="#B81D24"/>
+    </radialGradient>
+
+    <clipPath id="housingClip">
+      <circle cx="256" cy="256" r="158"/>
+    </clipPath>
+  </defs>
+
+  <!-- Squircle Body -->
+  <rect x="28" y="28" width="456" height="456" rx="108" ry="108" fill="url(#bg)"/>
+  <rect x="29.5" y="29.5" width="453" height="453" rx="106.5" ry="106.5" fill="none" stroke="url(#rim)" stroke-width="3"/>
+
+  <!-- Subtle Glow -->
+  <circle cx="256" cy="256" r="190" fill="url(#glow)"/>
+
+  <!-- Recessed Turbine Housing -->
+  <circle cx="256" cy="256" r="164" fill="#0A0A0C" fill-opacity="0.65" stroke="url(#ring)" stroke-width="3.5"/>
+
+  <!-- 7 Swept Aerodynamic Turbine Blades (clipped cleanly inside housing) -->
+  <g clip-path="url(#housingClip)" fill="url(#blade)">
+    <path id="bladeShape" d="M 256 218 C 264 166, 302 122, 356 106 C 344 134, 314 166, 286 196 C 276 206, 267 216, 260 226 Z"/>
+    <use href="#bladeShape" transform="rotate(51.428 256 256)"/>
+    <use href="#bladeShape" transform="rotate(102.857 256 256)"/>
+    <use href="#bladeShape" transform="rotate(154.285 256 256)"/>
+    <use href="#bladeShape" transform="rotate(205.714 256 256)"/>
+    <use href="#bladeShape" transform="rotate(257.142 256 256)"/>
+    <use href="#bladeShape" transform="rotate(308.571 256 256)"/>
+  </g>
+
+  <!-- Center Precision Hub -->
+  <circle cx="256" cy="256" r="54" fill="#18181B" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="3"/>
+  <circle cx="256" cy="256" r="30" fill="url(#core)"/>
+  <!-- Specular highlight -->
+  <ellipse cx="247" cy="245" rx="8" ry="4.5" transform="rotate(-28 247 245)" fill="#FFFFFF" fill-opacity="0.42"/>
+</svg>
