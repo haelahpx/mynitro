@@ -1375,8 +1375,17 @@ function syncTopBarUI(cfg, ext) {
 
   if (ext) {
     const dStr = ext.daemon_active ? "Running" : "Stopped";
-    const eStr = !ext.installed ? "Not Installed" : ext.enabled ? "Active" : "Disabled";
-    $("ext-status-note").textContent = `Background Daemon: ${dStr} · GNOME Extension: ${eStr}`;
+    if (!ext.is_gnome) {
+      $("ext-status-note").innerHTML =
+        `Desktop: <strong>${escapeHtml(ext.desktop_env)}</strong> · Daemon: ${dStr}<br>` +
+        `For Waybar (Hyprland/Sway): <code>mynitro --waybar</code> · For KDE/XFCE/Polybar: <code>mynitro --status</code>`;
+    } else if (ext.needs_relogin) {
+      $("ext-status-note").innerHTML =
+        `Daemon: <strong>${dStr}</strong> · Extension: <strong style="color:var(--orange)">Log out &amp; back in once</strong> so GNOME Shell loads <code>mynitro@haelahpx</code>.`;
+    } else {
+      const eStr = !ext.installed ? "Not Installed" : ext.enabled ? "Active" : "Disabled";
+      $("ext-status-note").textContent = `Daemon: ${dStr} · GNOME Extension: ${eStr} · Also supports Waybar (--waybar) & Polybar/KDE/XFCE (--status)`;
+    }
   }
 
   if (!cfg) return;

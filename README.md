@@ -54,6 +54,25 @@ chmod +x install.sh
 
 The installer automatically detects your package manager (`dnf`, `apt`, `pacman`, or `zypper`), verifies `webkit2gtk-4.1` and `gtk3` runtime libraries, compiles the optimized Rust binary, and installs the desktop launcher and SVG icon.
 
+### Panel Integration for Every Linux Desktop
+
+MyNitro's background daemon (`mynitro-daemon.service`) powers native top-bar integration across **all Linux desktop environments**:
+
+- **GNOME (45–49):** Installed automatically by `./install.sh` as `~/.local/share/gnome-shell/extensions/mynitro@haelahpx`. Log out and back in once so GNOME Shell discovers the new extension, then toggle it on inside MyNitro (or run `gnome-extensions enable mynitro@haelahpx`).
+- **Waybar (Hyprland, Sway, Niri, River):**
+  ```jsonc
+  "custom/mynitro": {
+    "exec": "mynitro --waybar",
+    "return-type": "json",
+    "interval": 1,
+    "on-click": "mynitro"
+  }
+  ```
+- **Polybar / KDE Plasma (Command Output) / XFCE (GenMon) / tmux:**
+  ```bash
+  mynitro --status
+  ```
+
 ### Optional: Passwordless Fan Control (Acer Nitro / Predator)
 
 If your laptop uses the `linuwu_sense` (`acer-wmi`) kernel driver, run the one-time polkit helper setup:

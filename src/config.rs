@@ -96,12 +96,18 @@ pub fn save_config(cfg: &TopBarConfig) -> Result<(), String> {
 
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct ExtensionStatus {
+    pub desktop_env: String,
+    pub is_gnome: bool,
     pub installed: bool,
     pub enabled: bool,
+    pub needs_relogin: bool,
     pub daemon_active: bool,
 }
 
 pub fn check_extension_status() -> ExtensionStatus {
+    let desktop_env = env::var("XDG_CURRENT_DESKTOP").unwrap_or_else(|_| "Linux".to_string());
+    let is_gnome = desktop_env.to_lowercase().contains("gnome");
+
     let installed = env::var_os("HOME")
         .map(|h| {
             PathBuf::from(h)
@@ -112,27 +118,48 @@ pub fn check_extension_status() -> ExtensionStatus {
         })
         .unwrap_or(false);
 
-    let enabled = Command::new("gnome-extensions")
+    let info_out = Command::new("gnome-extensions")
         .args(["info", GNOME_EXT_UUID])
         .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| {
+        .ok();
+
+    let (enabled, recognized) = match info_out {
+        Some(o) if o.status.success() => {
             let s = String::from_utf8_lossy(&o.stdout);
-            s.contains("State: ACTIVE") || s.contains("State: ENABLED") || s.contains("Enabled: Yes")
-        })
-        .unwrap_or(false);
+            let en = s.contains("State: ACTIVE")
+                || s.contains("State: ENABLED")
+                || s.contains("Enabled: Yes");
+            (en, true)
+        }
+        _ => (false, false),
+    };
 
     let daemon_active = std::net::TcpStream::connect(("127.0.0.1", DAEMON_PORT)).is_ok();
 
     ExtensionStatus {
+        desktop_env,
+        is_gnome,
         installed,
         enabled,
+        needs_relogin: is_gnome && installed && !recognized,
         daemon_active,
     }
 }
 
 pub fn set_extension_enabled(enable: bool) -> Result<(), String> {
+    let st = check_extension_status();
+    if !st.is_gnome {
+        return Err(format!(
+            "GNOME Shell not detected ({}). Use `mynitro --waybar` or `mynitro --status` for your panel.",
+            st.desktop_env
+        ));
+    }
+    if st.needs_relogin {
+        return Err(
+            "Extension is installed! Please log out and log back in once so GNOME Shell discovers mynitro@haelahpx."
+                .to_string(),
+        );
+    }
     let action = if enable { "enable" } else { "disable" };
     let out = Command::new("gnome-extensions")
         .args([action, GNOME_EXT_UUID])
@@ -147,8 +174,14 @@ pub fn set_extension_enabled(enable: bool) -> Result<(), String> {
         Ok(())
     } else {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        if err.contains("does not exist") || err.contains("doesn't exist") {
+            return Err(
+                "Extension is installed! Please log out and log back in once so GNOME Shell discovers mynitro@haelahpx."
+                    .to_string(),
+            );
+        }
         Err(if err.is_empty() {
-            format!("Failed to {action} GNOME extension (log out/in once if freshly installed).")
+            format!("Failed to {action} GNOME extension.")
         } else {
             err
         })
