@@ -10,16 +10,10 @@
 .mynitro-bar-label {
   font-weight: 600;
   font-size: 13px;
-  color: #f5f5f7;
+  color: rgba(245, 245, 247, 0.92);
 }
 
-.mynitro-lyric-dim {
-  font-weight: 600;
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.38);
-}
-
-.mynitro-lyric-lit {
+.mynitro-bar-lyric {
   font-weight: 600;
   font-size: 13px;
   color: #ffffff;
@@ -29,7 +23,7 @@
   font-weight: 700;
   font-size: 13px;
   color: #64d2ff;
-  margin-right: 6px;
+  margin-right: 4px;
 }
 
 .mynitro-pop-box {

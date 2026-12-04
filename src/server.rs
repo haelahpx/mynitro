@@ -79,7 +79,7 @@ struct AppShared {
 fn spawn_pollers(daemon_mode: bool) -> Arc<Mutex<AppShared>> {
     let media_tracker = Arc::new(MediaTracker::new());
     let mut collector = TelemetryCollector::new();
-    let initial_tel = collector.collect();
+    let initial_tel = collector.collect(!daemon_mode);
     let initial_media = media_tracker.poll();
 
     let shared = Arc::new(Mutex::new(AppShared {
@@ -110,13 +110,13 @@ fn spawn_pollers(daemon_mode: bool) -> Arc<Mutex<AppShared>> {
         }
     });
 
-    // System telemetry poller
+    // System telemetry poller (skips process table in daemon mode to save RAM & CPU)
     let tel_state = Arc::clone(&shared);
     thread::spawn(move || {
         let interval = Duration::from_secs(if daemon_mode { 2 } else { 1 });
         loop {
             thread::sleep(interval);
-            let snap = collector.collect();
+            let snap = collector.collect(!daemon_mode);
             if let Ok(mut guard) = tel_state.lock() {
                 guard.telemetry = snap;
             }
@@ -149,9 +149,9 @@ pub fn run_daemon_blocking() {
     });
     let shared = spawn_pollers(true);
 
+    // Handle loopback daemon requests sequentially (zero per-request thread stack allocation)
     for stream in listener.incoming().flatten() {
-        let state = Arc::clone(&shared);
-        thread::spawn(move || handle_connection(stream, state));
+        handle_connection(stream, Arc::clone(&shared));
     }
 }
 

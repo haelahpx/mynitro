@@ -153,6 +153,10 @@ impl MediaTracker {
                 thread::spawn(move || {
                     let fetched = fetch_lrclib(&title, &artist, duration);
                     if let Ok(mut map) = cache.lock() {
+                        // Keep lyrics cache bounded to 6 recent tracks to minimize RAM
+                        if map.len() >= 6 {
+                            map.clear();
+                        }
                         map.insert(key, fetched);
                     }
                 });

@@ -65,6 +65,23 @@ pub fn run_window(url: &str) {
         > = webkit
             .get(b"webkit_web_view_set_background_color\0")
             .unwrap();
+        let webkit_web_view_get_settings: Symbol<unsafe extern "C" fn(*mut c_void) -> *mut c_void> =
+            webkit.get(b"webkit_web_view_get_settings\0").unwrap();
+        let webkit_web_context_get_default: Symbol<unsafe extern "C" fn() -> *mut c_void> =
+            webkit.get(b"webkit_web_context_get_default\0").unwrap();
+        let webkit_web_context_set_cache_model: Symbol<
+            unsafe extern "C" fn(*mut c_void, c_int),
+        > = webkit.get(b"webkit_web_context_set_cache_model\0").unwrap();
+        let set_page_cache: Symbol<unsafe extern "C" fn(*mut c_void, c_int)> =
+            webkit.get(b"webkit_settings_set_enable_page_cache\0").unwrap();
+        let set_webgl: Symbol<unsafe extern "C" fn(*mut c_void, c_int)> =
+            webkit.get(b"webkit_settings_set_enable_webgl\0").unwrap();
+        let set_webaudio: Symbol<unsafe extern "C" fn(*mut c_void, c_int)> =
+            webkit.get(b"webkit_settings_set_enable_webaudio\0").unwrap();
+        let set_media_stream: Symbol<unsafe extern "C" fn(*mut c_void, c_int)> =
+            webkit.get(b"webkit_settings_set_enable_media_stream\0").unwrap();
+        let set_dns_prefetch: Symbol<unsafe extern "C" fn(*mut c_void, c_int)> =
+            webkit.get(b"webkit_settings_set_enable_dns_prefetching\0").unwrap();
 
         let app_id = CString::new("local.mynitro.app").unwrap();
         g_set_prgname(app_id.as_ptr());
@@ -97,7 +114,21 @@ pub fn run_window(url: &str) {
             0,
         );
 
+        // Minimize WebKitGTK memory footprint (DOCUMENT_VIEWER cache model + disable unused heavy engines)
+        let web_ctx = webkit_web_context_get_default();
+        if !web_ctx.is_null() {
+            webkit_web_context_set_cache_model(web_ctx, 0); // WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER
+        }
+
         let webview = webkit_web_view_new();
+        let web_settings = webkit_web_view_get_settings(webview);
+        if !web_settings.is_null() {
+            set_page_cache(web_settings, 0);
+            set_webgl(web_settings, 0);
+            set_webaudio(web_settings, 0);
+            set_media_stream(web_settings, 0);
+            set_dns_prefetch(web_settings, 0);
+        }
         let bg = GdkRGBA { red: 0.043, green: 0.043, blue: 0.051, alpha: 1.0 };
         webkit_web_view_set_background_color(webview, &bg);
         webkit_web_view_load_uri(webview, uri.as_ptr());

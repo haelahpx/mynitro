@@ -199,7 +199,7 @@ impl TelemetryCollector {
         }
     }
 
-    pub fn collect(&mut self) -> TelemetrySnapshot {
+    pub fn collect(&mut self, include_processes: bool) -> TelemetrySnapshot {
         let cpu_usage = self.sample_cpu_usage();
         let cpu_temp = read_cpu_temp();
         let cpu_freq = read_cpu_freq_ghz();
@@ -222,9 +222,11 @@ impl TelemetryCollector {
 
         if self.tick % 2 == 0 {
             self.cached_gpu = read_gpu_info();
-            let (procs, total) = read_top_processes();
-            self.cached_processes = procs;
-            self.cached_total_procs = total;
+            if include_processes {
+                let (procs, total) = read_top_processes();
+                self.cached_processes = procs;
+                self.cached_total_procs = total;
+            }
         }
         if self.tick % 3 == 0 {
             self.cached_disks = read_all_disks();
