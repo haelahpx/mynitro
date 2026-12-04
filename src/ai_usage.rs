@@ -1,29 +1,27 @@
-use crate::config::TopBarConfig;
 use serde::Serialize;
+use serde_json::Value;
 use std::env;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
-
-const WINDOW_5H_SECS: u64 = 5 * 3600;
-const WINDOW_7D_SECS: u64 = 7 * 86400;
+use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct AiToolUsage {
     pub id: &'static str,
     pub name: &'static str,
-    pub detected: bool,
-    pub active_now: bool,
-    pub window_5h_tokens: u64,
-    pub window_5h_pct: f32,
+    /// True only when real server-side subscription/quota data is available
+    pub enabled: bool,
+    /// e.g. "Active", "Pro", "No Subscription", "Session Expired"
+    pub status_label: String,
+    /// Remaining percentage (0..100) for the 5-hour rolling window
+    pub window_5h_remaining_pct: f32,
     pub window_5h_reset_secs: u64,
-    pub weekly_tokens: u64,
-    pub weekly_pct: f32,
+    /// Remaining percentage (0..100) for the weekly rolling window
+    pub weekly_remaining_pct: f32,
     pub weekly_reset_secs: u64,
-    pub total_tokens: u64,
-    pub total_sessions: u32,
-    pub last_model: String,
+    pub plan: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -37,11 +35,240 @@ fn home_dir() -> Option<PathBuf> {
     env::var_os("HOME").map(PathBuf::from)
 }
 
-fn age_secs(meta: &fs::Metadata) -> Option<u64> {
-    meta.modified()
-        .ok()
-        .and_then(|m| SystemTime::now().duration_since(m).ok())
-        .map(|d| d.as_secs())
+fn now_unix_secs() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// Parses ISO-8601 UTC timestamp like "2026-12-10T12:13:33Z" into seconds remaining from now.
+fn iso_to_reset_secs(iso: &str) -> u64 {
+    let trimmed = iso.trim();
+    if trimmed.is_empty() || trimmed.starts_with("1970-01-01") {
+        return 0;
+    }
+    // Parse YYYY-MM-DDTHH:MM:SS
+    let clean = trimmed.trim_end_matches('Z');
+    let Some((date_s, time_s)) = clean.split_once('T') else {
+        return 0;
+    };
+    let d: Vec<i64> = date_s.split('-').filter_map(|p| p.parse().ok()).collect();
+    let time_no_frac = time_s.split('.').next().unwrap_or(time_s);
+    let time_no_tz = time_no_frac
+        .split('+')
+        .next()
+        .unwrap_or(time_no_frac)
+        .split('-')
+        .next()
+        .unwrap_or(time_no_frac);
+    let t: Vec<i64> = time_no_tz.split(':').filter_map(|p| p.parse().ok()).collect();
+    if d.len() != 3 || t.len() < 2 {
+        return 0;
+    }
+    let epoch = ymd_hms_to_unix(d[0], d[1], d[2], t[0], t[1], *t.get(2).unwrap_or(&0));
+    let diff = epoch - now_unix_secs();
+    if diff > 0 { diff as u64 } else { 0 }
+}
+
+/// Howard Hinnant civil-from-days inverse: converts UTC Y-M-D H:M:S to Unix timestamp.
+fn ymd_hms_to_unix(y: i64, m: i64, d: i64, hh: i64, mm: i64, ss: i64) -> i64 {
+    let y_adj = if m <= 2 { y - 1 } else { y };
+    let era = if y_adj >= 0 { y_adj } else { y_adj - 399 } / 400;
+    let yoe = y_adj - era * 400;
+    let mp = if m > 2 { m - 3 } else { m + 9 };
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468;
+    days * 86400 + hh * 3600 + mm * 60 + ss
+}
+
+fn find_agy_bin(home: &Path) -> Option<PathBuf> {
+    let local = home.join(".local/bin/agy");
+    if local.exists() {
+        return Some(local);
+    }
+    let gemini_bin = home.join(".gemini/bin/agy");
+    if gemini_bin.exists() {
+        return Some(gemini_bin);
+    }
+    if Command::new("agy").arg("--help").output().is_ok() {
+        return Some(PathBuf::from("agy"));
+    }
+    None
+}
+
+fn fetch_gemini_agy(home: &Path) -> AiToolUsage {
+    let mut usage = AiToolUsage {
+        id: "gemini",
+        name: "Gemini",
+        enabled: false,
+        status_label: "No Subscription".to_string(),
+        ..Default::default()
+    };
+
+    let Some(agy_bin) = find_agy_bin(home) else {
+        return usage;
+    };
+
+    let Ok(out) = Command::new(agy_bin).args(["usage", "--json"]).output() else {
+        return usage;
+    };
+    if !out.status.success() {
+        usage.status_label = "Not Signed In".to_string();
+        return usage;
+    }
+
+    let Ok(val) = serde_json::from_slice::<Value>(&out.stdout) else {
+        return usage;
+    };
+    let Some(groups) = val
+        .pointer("/command/data/groups")
+        .and_then(|v| v.as_array())
+    else {
+        return usage;
+    };
+
+    for group in groups {
+        let gname = group.get("name").and_then(|v| v.as_str()).unwrap_or("");
+        if !gname.to_lowercase().contains("gemini") {
+            continue;
+        }
+        if let Some(buckets) = group.get("buckets").and_then(|v| v.as_array()) {
+            let mut found_any = false;
+            for b in buckets {
+                let win = b.get("window").and_then(|v| v.as_str()).unwrap_or("");
+                let rem = b
+                    .get("remaining_fraction")
+                    .and_then(|v| v.as_f64())
+                    .map(|f| (f * 100.0).clamp(0.0, 100.0) as f32);
+                let reset_secs = b
+                    .get("reset_time")
+                    .and_then(|v| v.as_str())
+                    .map(iso_to_reset_secs)
+                    .unwrap_or(0);
+
+                if let Some(pct) = rem {
+                    found_any = true;
+                    if win == "5h" {
+                        usage.window_5h_remaining_pct = pct;
+                        usage.window_5h_reset_secs = reset_secs;
+                    } else if win == "weekly" {
+                        usage.weekly_remaining_pct = pct;
+                        usage.weekly_reset_secs = reset_secs;
+                    }
+                }
+            }
+            if found_any {
+                usage.enabled = true;
+                usage.status_label = "Active".to_string();
+                usage.plan = "Antigravity".to_string();
+                return usage;
+            }
+        }
+    }
+
+    usage
+}
+
+fn fetch_claude_oauth(home: &Path) -> AiToolUsage {
+    let mut usage = AiToolUsage {
+        id: "claude",
+        name: "Claude Code",
+        enabled: false,
+        status_label: "No Subscription".to_string(),
+        ..Default::default()
+    };
+
+    let creds_path = home.join(".claude").join(".credentials.json");
+    let Ok(text) = fs::read_to_string(&creds_path) else {
+        return usage;
+    };
+    let Ok(creds) = serde_json::from_str::<Value>(&text) else {
+        return usage;
+    };
+    let Some(oauth) = creds.get("claudeAiOauth") else {
+        return usage;
+    };
+    let Some(token) = oauth.get("accessToken").and_then(|v| v.as_str()) else {
+        return usage;
+    };
+    let sub_type = oauth
+        .get("subscriptionType")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+
+    let Ok(out) = Command::new("curl")
+        .args([
+            "-s",
+            "--max-time",
+            "5",
+            "-w",
+            "\n%{http_code}",
+            "-H",
+            &format!("Authorization: Bearer {token}"),
+            "-H",
+            "anthropic-beta: oauth-2025-04-20",
+            "-H",
+            "User-Agent: claude-code/2.0",
+            "https://api.anthropic.com/api/oauth/usage",
+        ])
+        .output()
+    else {
+        return usage;
+    };
+
+    let full = String::from_utf8_lossy(&out.stdout);
+    let (body, code_str) = full.rsplit_once('\n').unwrap_or((&full, "0"));
+    let status_code: u16 = code_str.trim().parse().unwrap_or(0);
+
+    if status_code == 401 || status_code == 403 {
+        usage.status_label = "Session Expired".to_string();
+        return usage;
+    }
+    if status_code != 200 {
+        usage.status_label = "Unavailable".to_string();
+        return usage;
+    }
+
+    let Ok(val) = serde_json::from_str::<Value>(body) else {
+        return usage;
+    };
+
+    let five_h = val.get("five_hour");
+    let seven_d = val.get("seven_day");
+    if five_h.is_none() && seven_d.is_none() {
+        return usage;
+    }
+
+    if let Some(fh) = five_h {
+        let used = fh.get("utilization").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        usage.window_5h_remaining_pct = (100.0 - used).clamp(0.0, 100.0) as f32;
+        usage.window_5h_reset_secs = fh
+            .get("resets_at")
+            .and_then(|v| v.as_str())
+            .map(iso_to_reset_secs)
+            .unwrap_or(0);
+    }
+    if let Some(sd) = seven_d {
+        let used = sd.get("utilization").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        usage.weekly_remaining_pct = (100.0 - used).clamp(0.0, 100.0) as f32;
+        usage.weekly_reset_secs = sd
+            .get("resets_at")
+            .and_then(|v| v.as_str())
+            .map(iso_to_reset_secs)
+            .unwrap_or(0);
+    }
+
+    usage.enabled = true;
+    usage.status_label = if sub_type.is_empty() {
+        "Active".to_string()
+    } else {
+        sub_type.to_uppercase()
+    };
+    usage.plan = sub_type;
+    usage
 }
 
 fn collect_files(dir: &Path, ext: &str, max_depth: usize, out: &mut Vec<PathBuf>) {
@@ -61,319 +288,104 @@ fn collect_files(dir: &Path, ext: &str, max_depth: usize, out: &mut Vec<PathBuf>
     }
 }
 
-fn extract_u64_after(line: &str, key: &str) -> Option<u64> {
-    let idx = line.find(key)?;
-    let rest = &line[idx + key.len()..];
-    let digits: String = rest
-        .chars()
-        .skip_while(|c| !c.is_ascii_digit())
-        .take_while(|c| c.is_ascii_digit())
-        .collect();
-    digits.parse().ok()
-}
-
-fn extract_str_after(line: &str, key: &str) -> Option<String> {
-    let idx = line.find(key)?;
-    let rest = &line[idx + key.len()..];
-    let q1 = rest.find('"')?;
-    let after_q1 = &rest[q1 + 1..];
-    let q2 = after_q1.find('"')?;
-    Some(after_q1[..q2].to_string())
-}
-
-fn finalize_quotas(
-    usage: &mut AiToolUsage,
-    oldest_5h_age: Option<u64>,
-    oldest_7d_age: Option<u64>,
-    budget_5h_m: f64,
-    budget_7d_m: f64,
-) {
-    let b5 = (budget_5h_m * 1_000_000.0).max(1.0);
-    let b7 = (budget_7d_m * 1_000_000.0).max(1.0);
-    usage.window_5h_pct = ((usage.window_5h_tokens as f64 / b5) * 100.0).clamp(0.0, 100.0) as f32;
-    usage.weekly_pct = ((usage.weekly_tokens as f64 / b7) * 100.0).clamp(0.0, 100.0) as f32;
-
-    usage.window_5h_reset_secs = oldest_5h_age
-        .map(|age| WINDOW_5H_SECS.saturating_sub(age))
-        .unwrap_or(0);
-    usage.weekly_reset_secs = oldest_7d_age
-        .map(|age| WINDOW_7D_SECS.saturating_sub(age))
-        .unwrap_or(0);
-}
-
-fn scan_claude(home: &Path, cfg: &TopBarConfig) -> AiToolUsage {
-    let mut usage = AiToolUsage {
-        id: "claude",
-        name: "Claude Code",
-        ..Default::default()
-    };
-    let root = home.join(".claude").join("projects");
-    if !root.exists() {
-        return usage;
-    }
-    usage.detected = true;
-
-    let mut files = Vec::new();
-    collect_files(&root, "jsonl", 3, &mut files);
-    usage.total_sessions = files.len() as u32;
-
-    let mut oldest_5h: Option<u64> = None;
-    let mut oldest_7d: Option<u64> = None;
-
-    for path in files {
-        let Ok(meta) = fs::metadata(&path) else {
-            continue;
-        };
-        let age = age_secs(&meta).unwrap_or(u64::MAX);
-        let in_5h = age <= WINDOW_5H_SECS;
-        let in_7d = age <= WINDOW_7D_SECS;
-        if age <= 600 {
-            usage.active_now = true;
-        }
-        if in_5h {
-            oldest_5h = Some(oldest_5h.map_or(age, |o| o.max(age)));
-        }
-        if in_7d {
-            oldest_7d = Some(oldest_7d.map_or(age, |o| o.max(age)));
-        }
-
-        let Ok(file) = File::open(&path) else {
-            continue;
-        };
-        let mut session_tokens = 0u64;
-        for line in BufReader::new(file).lines().map_while(Result::ok) {
-            if !line.contains("\"input_tokens\"") {
-                continue;
-            }
-            let inp = extract_u64_after(&line, "\"input_tokens\":").unwrap_or(0);
-            let out = extract_u64_after(&line, "\"output_tokens\":").unwrap_or(0);
-            let cache = extract_u64_after(&line, "\"cache_read_input_tokens\":").unwrap_or(0);
-            session_tokens = session_tokens.saturating_add(inp + out + cache);
-            if in_7d && usage.last_model.is_empty() {
-                if let Some(m) = extract_str_after(&line, "\"model\":") {
-                    usage.last_model = m;
-                }
-            }
-        }
-        usage.total_tokens = usage.total_tokens.saturating_add(session_tokens);
-        if in_5h {
-            usage.window_5h_tokens = usage.window_5h_tokens.saturating_add(session_tokens);
-        }
-        if in_7d {
-            usage.weekly_tokens = usage.weekly_tokens.saturating_add(session_tokens);
-        }
-    }
-
-    finalize_quotas(
-        &mut usage,
-        oldest_5h,
-        oldest_7d,
-        cfg.claude_5h_budget_m,
-        cfg.claude_weekly_budget_m,
-    );
-    usage
-}
-
-fn scan_gpt(home: &Path, cfg: &TopBarConfig) -> AiToolUsage {
+fn fetch_gpt_codex(home: &Path) -> AiToolUsage {
     let mut usage = AiToolUsage {
         id: "gpt",
         name: "GPT / Codex",
+        enabled: false,
+        status_label: "No Subscription".to_string(),
         ..Default::default()
     };
+
     let root = home.join(".codex").join("sessions");
     if !root.exists() {
         return usage;
     }
-    usage.detected = true;
 
     let mut files = Vec::new();
     collect_files(&root, "jsonl", 5, &mut files);
-    usage.total_sessions = files.len() as u32;
+    files.sort_by_key(|p| {
+        fs::metadata(p)
+            .and_then(|m| m.modified())
+            .unwrap_or(UNIX_EPOCH)
+    });
 
-    let mut oldest_5h: Option<u64> = None;
-    let mut oldest_7d: Option<u64> = None;
+    // Inspect newest session file for real server-returned rate_limits
+    let Some(newest) = files.last() else {
+        return usage;
+    };
+    let Ok(file) = File::open(newest) else {
+        return usage;
+    };
 
-    for path in files {
-        let Ok(meta) = fs::metadata(&path) else {
+    let mut latest_rl: Option<Value> = None;
+    for line in BufReader::new(file).lines().map_while(Result::ok) {
+        if !line.contains("\"rate_limits\"") {
             continue;
-        };
-        let age = age_secs(&meta).unwrap_or(u64::MAX);
-        let in_5h = age <= WINDOW_5H_SECS;
-        let in_7d = age <= WINDOW_7D_SECS;
-        if age <= 600 {
-            usage.active_now = true;
         }
-        if in_5h {
-            oldest_5h = Some(oldest_5h.map_or(age, |o| o.max(age)));
-        }
-        if in_7d {
-            oldest_7d = Some(oldest_7d.map_or(age, |o| o.max(age)));
-        }
-
-        let Ok(file) = File::open(&path) else {
-            continue;
-        };
-        let mut max_total = 0u64;
-        for line in BufReader::new(file).lines().map_while(Result::ok) {
-            if line.contains("\"token_count\"") {
-                if let Some(tot) = extract_u64_after(&line, "\"total_tokens\":") {
-                    if tot > max_total {
-                        max_total = tot;
-                    }
+        if let Ok(val) = serde_json::from_str::<Value>(&line) {
+            if let Some(rl) = val.pointer("/payload/rate_limits") {
+                if !rl.is_null() {
+                    latest_rl = Some(rl.clone());
                 }
             }
-            if in_7d && usage.last_model.is_empty() && line.contains("\"model\":") {
-                if let Some(m) = extract_str_after(&line, "\"model\":") {
-                    if m.starts_with("gpt")
-                        || m.starts_with("o1")
-                        || m.starts_with("o3")
-                        || m.starts_with("o4")
-                        || m.contains("codex")
-                    {
-                        usage.last_model = m;
-                    }
-                }
-            }
-        }
-        usage.total_tokens = usage.total_tokens.saturating_add(max_total);
-        if in_5h {
-            usage.window_5h_tokens = usage.window_5h_tokens.saturating_add(max_total);
-        }
-        if in_7d {
-            usage.weekly_tokens = usage.weekly_tokens.saturating_add(max_total);
         }
     }
 
-    finalize_quotas(
-        &mut usage,
-        oldest_5h,
-        oldest_7d,
-        cfg.gpt_5h_budget_m,
-        cfg.gpt_weekly_budget_m,
-    );
-    usage
-}
-
-fn scan_gemini(home: &Path, cfg: &TopBarConfig) -> AiToolUsage {
-    let mut usage = AiToolUsage {
-        id: "gemini",
-        name: "Gemini CLI",
-        ..Default::default()
+    let Some(rl) = latest_rl else {
+        return usage;
     };
-    let gemini_root = home.join(".gemini");
-    if !gemini_root.exists() {
+
+    let plan = rl
+        .get("plan_type")
+        .and_then(|v| v.as_str())
+        .unwrap_or("free")
+        .to_string();
+
+    let primary = rl.get("primary").filter(|v| !v.is_null());
+    let secondary = rl.get("secondary").filter(|v| !v.is_null());
+
+    if plan.eq_ignore_ascii_case("free") || (primary.is_none() && secondary.is_none()) {
+        usage.status_label = "No Subscription".to_string();
+        usage.plan = plan;
         return usage;
     }
-    usage.detected = true;
 
-    let mut oldest_5h: Option<u64> = None;
-    let mut oldest_7d: Option<u64> = None;
-
-    // 1. Standard Gemini CLI chat logs
-    let mut chat_files = Vec::new();
-    collect_files(&gemini_root.join("tmp"), "json", 4, &mut chat_files);
-    for path in &chat_files {
-        if !path.to_string_lossy().contains("chats") {
-            continue;
-        }
-        usage.total_sessions += 1;
-        let Ok(meta) = fs::metadata(path) else {
-            continue;
+    let now = now_unix_secs();
+    if let Some(p) = primary {
+        let used = p.get("used_percent").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        usage.window_5h_remaining_pct = (100.0 - used).clamp(0.0, 100.0) as f32;
+        let resets_at = p.get("resets_at").and_then(|v| v.as_i64()).unwrap_or(0);
+        usage.window_5h_reset_secs = if resets_at > now {
+            (resets_at - now) as u64
+        } else {
+            0
         };
-        let age = age_secs(&meta).unwrap_or(u64::MAX);
-        let in_5h = age <= WINDOW_5H_SECS;
-        let in_7d = age <= WINDOW_7D_SECS;
-        if age <= 600 {
-            usage.active_now = true;
-        }
-        if in_5h {
-            oldest_5h = Some(oldest_5h.map_or(age, |o| o.max(age)));
-        }
-        if in_7d {
-            oldest_7d = Some(oldest_7d.map_or(age, |o| o.max(age)));
-        }
-
-        if let Ok(text) = fs::read_to_string(path) {
-            let mut sum = 0u64;
-            for part in text.split("\"total\":").skip(1) {
-                let digits: String = part
-                    .chars()
-                    .skip_while(|c| !c.is_ascii_digit())
-                    .take_while(|c| c.is_ascii_digit())
-                    .collect();
-                if let Ok(v) = digits.parse::<u64>() {
-                    sum = sum.saturating_add(v);
-                }
-            }
-            usage.total_tokens = usage.total_tokens.saturating_add(sum);
-            if in_5h {
-                usage.window_5h_tokens = usage.window_5h_tokens.saturating_add(sum);
-            }
-            if in_7d {
-                usage.weekly_tokens = usage.weekly_tokens.saturating_add(sum);
-            }
-        }
+    }
+    if let Some(s) = secondary {
+        let used = s.get("used_percent").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        usage.weekly_remaining_pct = (100.0 - used).clamp(0.0, 100.0) as f32;
+        let resets_at = s.get("resets_at").and_then(|v| v.as_i64()).unwrap_or(0);
+        usage.weekly_reset_secs = if resets_at > now {
+            (resets_at - now) as u64
+        } else {
+            0
+        };
     }
 
-    // 2. Gemini Antigravity CLI sessions
-    let brain_dir = gemini_root.join("antigravity-cli").join("brain");
-    if let Ok(entries) = fs::read_dir(&brain_dir) {
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if !p.is_dir() {
-                continue;
-            }
-            usage.total_sessions += 1;
-            let transcript = p
-                .join(".system_generated")
-                .join("logs")
-                .join("transcript.jsonl");
-            let meta_target = if transcript.exists() { &transcript } else { &p };
-            let Ok(meta) = fs::metadata(meta_target) else {
-                continue;
-            };
-            let age = age_secs(&meta).unwrap_or(u64::MAX);
-            let in_5h = age <= WINDOW_5H_SECS;
-            let in_7d = age <= WINDOW_7D_SECS;
-            if age <= 600 {
-                usage.active_now = true;
-            }
-            if in_5h {
-                oldest_5h = Some(oldest_5h.map_or(age, |o| o.max(age)));
-            }
-            if in_7d {
-                oldest_7d = Some(oldest_7d.map_or(age, |o| o.max(age)));
-            }
-            if transcript.exists() {
-                let est = meta.len() / 4;
-                usage.total_tokens = usage.total_tokens.saturating_add(est);
-                if in_5h {
-                    usage.window_5h_tokens = usage.window_5h_tokens.saturating_add(est);
-                }
-                if in_7d {
-                    usage.weekly_tokens = usage.weekly_tokens.saturating_add(est);
-                }
-            }
-        }
-    }
-
-    finalize_quotas(
-        &mut usage,
-        oldest_5h,
-        oldest_7d,
-        cfg.gemini_5h_budget_m,
-        cfg.gemini_weekly_budget_m,
-    );
+    usage.enabled = true;
+    usage.status_label = plan.to_uppercase();
+    usage.plan = plan;
     usage
 }
 
-pub fn collect_ai_usage(cfg: &TopBarConfig) -> AiUsageSummary {
+pub fn collect_ai_usage() -> AiUsageSummary {
     let Some(home) = home_dir() else {
         return AiUsageSummary::default();
     };
     AiUsageSummary {
-        claude: scan_claude(&home, cfg),
-        gemini: scan_gemini(&home, cfg),
-        gpt: scan_gpt(&home, cfg),
+        claude: fetch_claude_oauth(&home),
+        gemini: fetch_gemini_agy(&home),
+        gpt: fetch_gpt_codex(&home),
     }
 }

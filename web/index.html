@@ -1906,30 +1906,32 @@ function render(d) {
   syncTopBarUI(d.topbar_config, d.extension_status);
 
 function fmtResetFull(secs) {
-  if (!secs || secs <= 0) return "Ready";
+  if (!secs || secs <= 0) return "Quota available";
   const d = Math.floor(secs / 86400);
   const h = Math.floor((secs % 86400) / 3600);
   const m = Math.floor((secs % 3600) / 60);
-  if (d > 0) return `Resets in ${d}d ${h}h`;
-  if (h > 0) return `Resets in ${h}h ${m}m`;
-  return `Resets in ${m}m`;
+  if (d > 0) return `Refreshes in ${d}d ${h}h`;
+  if (h > 0) return `Refreshes in ${h}h ${m}m`;
+  return `Refreshes in ${m}m`;
 }
 
-function buildRingCard(title, pct, resetSecs, tokens, color) {
+function buildRingCard(title, remPct, resetSecs, color) {
   const r = 34;
   const circ = 2 * Math.PI * r;
-  const clamped = Math.max(0, Math.min(100, pct || 0));
+  const clamped = Math.max(0, Math.min(100, remPct || 0));
   const offset = circ * (1 - clamped / 100);
-  const strokeCol = clamped >= 85 ? "var(--red)" : color;
+  // Color reflects remaining quota: red when critically low (<= 15%), orange when <= 35%, provider color/green when healthy
+  const strokeCol = clamped <= 15 ? "var(--red)" : clamped <= 35 ? "var(--orange)" : color;
   return `
-    <div class="ring-item" title="${fmtTok(tokens)} tokens in window">
+    <div class="ring-item">
       <div class="ring-wrap">
         <svg viewBox="0 0 84 84">
           <circle cx="42" cy="42" r="${r}" stroke="rgba(255,255,255,0.08)" />
           <circle cx="42" cy="42" r="${r}" stroke="${strokeCol}" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" />
         </svg>
         <div class="ring-center">
-          <span class="ring-pct num">${Math.round(clamped)}%</span>
+          <span class="ring-pct num" style="color:${strokeCol}">${Math.round(clamped)}%</span>
+          <span style="font-size:9.5px; color:var(--text-3);">left</span>
         </div>
       </div>
       <div class="ring-title">${title}</div>
@@ -1938,19 +1940,42 @@ function buildRingCard(title, pct, resetSecs, tokens, color) {
   `;
 }
 
-  // AI Quota Ring Cards
+function buildDisabledCard(reason) {
+  return `
+    <div class="ring-item" style="grid-column: span 2; padding: 26px 14px; opacity: 0.65;">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:8px;">
+        <circle cx="12" cy="12" r="10"></circle>
+        <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line>
+      </svg>
+      <div class="ring-title" style="color:var(--text-2); font-size:13px;">Disabled</div>
+      <div class="ring-reset">${escapeHtml(reason || "No active subscription")}</div>
+    </div>
+  `;
+}
+
+  // AI Quota Ring Cards (Real server-side Remaining % or Disabled indicator)
   if (d.ai) {
     const map = [
       ["claude", d.ai.claude, "#ff9f0a"],
-      ["gemini", d.ai.gemini, "#64d2ff"],
-      ["gpt", d.ai.gpt, "#30d158"],
+      ["gemini", d.ai.gemini, "#30d158"],
+      ["gpt", d.ai.gpt, "#64d2ff"],
     ];
     map.forEach(([k, u, col]) => {
       const statusEl = $(`ai-${k}-status`);
-      statusEl.textContent = u.active_now ? "Active Now" : u.detected ? (u.last_model || "Installed") : "Not Detected";
-      $(`ai-${k}-rings`).innerHTML =
-        buildRingCard("5-Hour", u.window_5h_pct, u.window_5h_reset_secs, u.window_5h_tokens, col) +
-        buildRingCard("Weekly", u.weekly_pct, u.weekly_reset_secs, u.weekly_tokens, col);
+      const cardEl = statusEl.closest(".card");
+      if (!u.enabled) {
+        statusEl.textContent = `⊘ ${u.status_label || "Disabled"}`;
+        statusEl.className = "badge";
+        if (cardEl) cardEl.style.opacity = "0.62";
+        $(`ai-${k}-rings`).innerHTML = buildDisabledCard(u.status_label);
+      } else {
+        statusEl.textContent = u.plan || u.status_label || "Active";
+        statusEl.className = "badge green";
+        if (cardEl) cardEl.style.opacity = "1";
+        $(`ai-${k}-rings`).innerHTML =
+          buildRingCard("5-Hour Remaining", u.window_5h_remaining_pct, u.window_5h_reset_secs, col) +
+          buildRingCard("Weekly Remaining", u.weekly_remaining_pct, u.weekly_reset_secs, col);
+      }
     });
   }
 

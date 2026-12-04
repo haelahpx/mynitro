@@ -215,12 +215,12 @@ export default class MyNitroExtension extends Extension {
         } else {
             const parts = [];
             if (cfg.show_ai !== false && d.ai) {
-                if (cfg.show_claude !== false && d.ai.claude.detected)
-                    parts.push(`C ${Math.round(d.ai.claude.window_5h_pct)}%`);
-                if (cfg.show_gemini !== false && d.ai.gemini.detected)
-                    parts.push(`G ${Math.round(d.ai.gemini.window_5h_pct)}%`);
-                if (cfg.show_gpt !== false && d.ai.gpt.detected)
-                    parts.push(`GPT ${Math.round(d.ai.gpt.window_5h_pct)}%`);
+                if (cfg.show_claude !== false && d.ai.claude.enabled)
+                    parts.push(`Claude ${Math.round(d.ai.claude.window_5h_remaining_pct)}%`);
+                if (cfg.show_gemini !== false && d.ai.gemini.enabled)
+                    parts.push(`Gemini ${Math.round(d.ai.gemini.window_5h_remaining_pct)}%`);
+                if (cfg.show_gpt !== false && d.ai.gpt.enabled)
+                    parts.push(`GPT ${Math.round(d.ai.gpt.window_5h_remaining_pct)}%`);
             }
             if (cfg.show_temp !== false && d.cpu_temp != null) {
                 parts.push(`${d.cpu_temp}°C`);
@@ -244,17 +244,23 @@ export default class MyNitroExtension extends Extension {
             this._btnPlay.set_label('Play');
         }
 
-        // Popover: AI Quotas
+        // Popover: AI Quotas (Remaining % or Disabled)
         if (d.ai) {
             for (const key of ['claude', 'gemini', 'gpt']) {
                 const u = d.ai[key];
                 const w = this._aiWidgets[key];
                 if (!u || !w) continue;
-                const p5 = Math.round(u.window_5h_pct || 0);
-                const pw = Math.round(u.weekly_pct || 0);
-                w.head.set_text(`${w.title} — ${p5}% (5h)`);
-                w.sub.set_text(`5h resets: ${fmtReset(u.window_5h_reset_secs)} · Weekly: ${pw}% (${fmtReset(u.weekly_reset_secs)})`);
-                w.fill.set_width(Math.max(4, Math.round((p5 / 100) * 280)));
+                if (!u.enabled) {
+                    w.head.set_text(`⊘  ${w.title} — Disabled`);
+                    w.sub.set_text(u.status_label || 'No Subscription');
+                    w.fill.set_width(0);
+                } else {
+                    const p5 = Math.round(u.window_5h_remaining_pct || 0);
+                    const pw = Math.round(u.weekly_remaining_pct || 0);
+                    w.head.set_text(`${w.title} — ${p5}% left (5h)`);
+                    w.sub.set_text(`5h refreshes: ${fmtReset(u.window_5h_reset_secs)} · Weekly: ${pw}% left (${fmtReset(u.weekly_reset_secs)})`);
+                    w.fill.set_width(Math.max(4, Math.round((p5 / 100) * 280)));
+                }
             }
         }
 

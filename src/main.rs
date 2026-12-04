@@ -58,14 +58,14 @@ fn format_cli_status(val: &serde_json::Value) -> (String, String, &'static str) 
     } else {
         let mut parts = Vec::new();
         if cfg["show_ai"].as_bool().unwrap_or(true) {
-            if cfg["show_claude"].as_bool().unwrap_or(true) && ai["claude"]["detected"].as_bool().unwrap_or(false) {
-                parts.push(format!("C {:.0}%", ai["claude"]["window_5h_pct"].as_f64().unwrap_or(0.0)));
+            if cfg["show_claude"].as_bool().unwrap_or(true) && ai["claude"]["enabled"].as_bool().unwrap_or(false) {
+                parts.push(format!("Claude {:.0}%", ai["claude"]["window_5h_remaining_pct"].as_f64().unwrap_or(0.0)));
             }
-            if cfg["show_gemini"].as_bool().unwrap_or(true) && ai["gemini"]["detected"].as_bool().unwrap_or(false) {
-                parts.push(format!("G {:.0}%", ai["gemini"]["window_5h_pct"].as_f64().unwrap_or(0.0)));
+            if cfg["show_gemini"].as_bool().unwrap_or(true) && ai["gemini"]["enabled"].as_bool().unwrap_or(false) {
+                parts.push(format!("Gemini {:.0}%", ai["gemini"]["window_5h_remaining_pct"].as_f64().unwrap_or(0.0)));
             }
-            if cfg["show_gpt"].as_bool().unwrap_or(true) && ai["gpt"]["detected"].as_bool().unwrap_or(false) {
-                parts.push(format!("GPT {:.0}%", ai["gpt"]["window_5h_pct"].as_f64().unwrap_or(0.0)));
+            if cfg["show_gpt"].as_bool().unwrap_or(true) && ai["gpt"]["enabled"].as_bool().unwrap_or(false) {
+                parts.push(format!("GPT {:.0}%", ai["gpt"]["window_5h_remaining_pct"].as_f64().unwrap_or(0.0)));
             }
         }
         if cfg["show_temp"].as_bool().unwrap_or(true) {
@@ -80,14 +80,26 @@ fn format_cli_status(val: &serde_json::Value) -> (String, String, &'static str) 
         }
     };
 
+    let fmt_line = |name: &str, u: &serde_json::Value| -> String {
+        if u["enabled"].as_bool().unwrap_or(false) {
+            format!(
+                "{name}: {:.0}% 5h left · {:.0}% wk left",
+                u["window_5h_remaining_pct"].as_f64().unwrap_or(0.0),
+                u["weekly_remaining_pct"].as_f64().unwrap_or(0.0)
+            )
+        } else {
+            format!(
+                "{name}: ⊘ Disabled ({})",
+                u["status_label"].as_str().unwrap_or("No Subscription")
+            )
+        }
+    };
+
     let tooltip = format!(
-        "Claude 5h: {:.0}% (wk {:.0}%)\nGemini 5h: {:.0}% (wk {:.0}%)\nGPT 5h: {:.0}% (wk {:.0}%)\nCPU {}°C · GPU {}°C · Fans: {}",
-        ai["claude"]["window_5h_pct"].as_f64().unwrap_or(0.0),
-        ai["claude"]["weekly_pct"].as_f64().unwrap_or(0.0),
-        ai["gemini"]["window_5h_pct"].as_f64().unwrap_or(0.0),
-        ai["gemini"]["weekly_pct"].as_f64().unwrap_or(0.0),
-        ai["gpt"]["window_5h_pct"].as_f64().unwrap_or(0.0),
-        ai["gpt"]["weekly_pct"].as_f64().unwrap_or(0.0),
+        "{}\n{}\n{}\nCPU {}°C · GPU {}°C · Fans: {}",
+        fmt_line("Claude", &ai["claude"]),
+        fmt_line("Gemini", &ai["gemini"]),
+        fmt_line("GPT", &ai["gpt"]),
         cpu_temp.map_or("--".to_string(), |t| t.to_string()),
         gpu_temp.map_or("--".to_string(), |t| t.to_string()),
         fan_mode

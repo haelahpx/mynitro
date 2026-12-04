@@ -80,16 +80,24 @@ fn spawn_pollers(daemon_mode: bool) -> Arc<Mutex<AppShared>> {
     let media_tracker = Arc::new(MediaTracker::new());
     let mut collector = TelemetryCollector::new();
     let initial_tel = collector.collect();
-    let initial_cfg = load_config();
-    let initial_ai = collect_ai_usage(&initial_cfg);
     let initial_media = media_tracker.poll();
 
     let shared = Arc::new(Mutex::new(AppShared {
         telemetry: initial_tel,
-        ai: initial_ai,
+        ai: AiUsageSummary::default(),
         media: initial_media,
         media_tracker: Arc::clone(&media_tracker),
     }));
+
+    // Dedicated background AI quota poller (immediate on startup, then every 60s)
+    let ai_state = Arc::clone(&shared);
+    thread::spawn(move || loop {
+        let ai = collect_ai_usage();
+        if let Ok(mut guard) = ai_state.lock() {
+            guard.ai = ai;
+        }
+        thread::sleep(Duration::from_secs(60));
+    });
 
     // Fast 500ms media + synced lyrics poller
     let media_state = Arc::clone(&shared);
@@ -102,27 +110,16 @@ fn spawn_pollers(daemon_mode: bool) -> Arc<Mutex<AppShared>> {
         }
     });
 
-    // System telemetry + 10s AI usage poller
+    // System telemetry poller
     let tel_state = Arc::clone(&shared);
     thread::spawn(move || {
-        let mut tick: u64 = 1;
         let interval = Duration::from_secs(if daemon_mode { 2 } else { 1 });
         loop {
             thread::sleep(interval);
             let snap = collector.collect();
-            let ai_opt = if tick % 10 == 0 {
-                let cfg = load_config();
-                Some(collect_ai_usage(&cfg))
-            } else {
-                None
-            };
             if let Ok(mut guard) = tel_state.lock() {
                 guard.telemetry = snap;
-                if let Some(ai) = ai_opt {
-                    guard.ai = ai;
-                }
             }
-            tick = tick.wrapping_add(1);
         }
     });
 
@@ -276,10 +273,6 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<AppShared>>) {
                     let cfg = raw.sanitized();
                     match save_config(&cfg) {
                         Ok(()) => {
-                            let fresh_ai = collect_ai_usage(&cfg);
-                            if let Ok(mut g) = state.lock() {
-                                g.ai = fresh_ai;
-                            }
                             serde_json::json!({ "ok": true, "config": cfg }).to_string()
                         }
                         Err(e) => serde_json::json!({ "ok": false, "error": e }).to_string(),
