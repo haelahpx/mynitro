@@ -1,4 +1,4 @@
-use crate::config::IslandConfig;
+use crate::config::{load_config, IslandConfig};
 use libloading::{Library, Symbol};
 use std::ffi::{c_char, c_double, c_int, c_uint, c_void, CString};
 use std::ptr;
@@ -12,11 +12,57 @@ struct GdkRGBA {
 }
 
 #[repr(C)]
+#[derive(Clone, Copy)]
 struct GdkRectangle {
     x: c_int,
     y: c_int,
     width: c_int,
     height: c_int,
+}
+
+struct LiveIslandState {
+    window: *mut c_void,
+    monitor: GdkRectangle,
+    last_x: c_int,
+    last_y: c_int,
+    last_w: c_int,
+    move_fn: unsafe extern "C" fn(*mut c_void, c_int, c_int),
+    resize_fn: unsafe extern "C" fn(*mut c_void, c_int, c_int),
+}
+
+const ISLAND_H: c_int = 60;
+
+fn compute_island_rect(mon: GdkRectangle, cfg: &IslandConfig) -> (c_int, c_int, c_int) {
+    let w = cfg.width + 20;
+    let base_x = match cfg.position.as_str() {
+        "top-left" | "bottom-left" => mon.x + 16,
+        "top-right" | "bottom-right" => mon.x + mon.width - w - 16,
+        _ => mon.x + (mon.width - w) / 2,
+    };
+    let x = base_x + cfg.offset_x;
+    let y = match cfg.position.as_str() {
+        "bottom-center" | "bottom-left" | "bottom-right" => {
+            mon.y + mon.height - ISLAND_H - cfg.offset_y
+        }
+        _ => mon.y + cfg.offset_y,
+    };
+    (x, y, w)
+}
+
+unsafe extern "C" fn sync_island_geometry(user_data: *mut c_void) -> c_int {
+    let st = &mut *(user_data as *mut LiveIslandState);
+    let cfg = load_config();
+    let (x, y, w) = compute_island_rect(st.monitor, &cfg);
+    if w != st.last_w {
+        (st.resize_fn)(st.window, w, ISLAND_H);
+        st.last_w = w;
+    }
+    if x != st.last_x || y != st.last_y {
+        (st.move_fn)(st.window, x, y);
+        st.last_x = x;
+        st.last_y = y;
+    }
+    1 // G_SOURCE_CONTINUE
 }
 
 pub fn run_window(url: &str, island: bool, cfg: &IslandConfig) {
@@ -31,6 +77,9 @@ pub fn run_window(url: &str, island: bool, cfg: &IslandConfig) {
 
         let g_set_prgname: Symbol<unsafe extern "C" fn(*const c_char)> =
             glib.get(b"g_set_prgname\0").unwrap();
+        let g_timeout_add: Symbol<
+            unsafe extern "C" fn(c_uint, unsafe extern "C" fn(*mut c_void) -> c_int, *mut c_void) -> c_uint,
+        > = glib.get(b"g_timeout_add\0").unwrap();
         let g_signal_connect_data: Symbol<
             unsafe extern "C" fn(
                 *mut c_void,
@@ -50,6 +99,8 @@ pub fn run_window(url: &str, island: bool, cfg: &IslandConfig) {
             gtk.get(b"gtk_window_set_title\0").unwrap();
         let gtk_window_set_default_size: Symbol<unsafe extern "C" fn(*mut c_void, c_int, c_int)> =
             gtk.get(b"gtk_window_set_default_size\0").unwrap();
+        let gtk_window_resize: Symbol<unsafe extern "C" fn(*mut c_void, c_int, c_int)> =
+            gtk.get(b"gtk_window_resize\0").unwrap();
         let gtk_window_maximize: Symbol<unsafe extern "C" fn(*mut c_void)> =
             gtk.get(b"gtk_window_maximize\0").unwrap();
         let gtk_window_set_decorated: Symbol<unsafe extern "C" fn(*mut c_void, c_int)> =
@@ -64,8 +115,6 @@ pub fn run_window(url: &str, island: bool, cfg: &IslandConfig) {
             gtk.get(b"gtk_window_set_skip_pager_hint\0").unwrap();
         let gtk_window_set_accept_focus: Symbol<unsafe extern "C" fn(*mut c_void, c_int)> =
             gtk.get(b"gtk_window_set_accept_focus\0").unwrap();
-        let gtk_window_set_type_hint: Symbol<unsafe extern "C" fn(*mut c_void, c_int)> =
-            gtk.get(b"gtk_window_set_type_hint\0").unwrap();
         let gtk_window_set_resizable: Symbol<unsafe extern "C" fn(*mut c_void, c_int)> =
             gtk.get(b"gtk_window_set_resizable\0").unwrap();
         let gtk_window_move: Symbol<unsafe extern "C" fn(*mut c_void, c_int, c_int)> =
@@ -130,26 +179,46 @@ pub fn run_window(url: &str, island: bool, cfg: &IslandConfig) {
             g_object_set_int(settings, dark_prop.as_ptr(), 1, ptr::null());
         }
 
-        let window = gtk_window_new(0);
+        // GTK_WINDOW_POPUP (1) for Island = override-redirect overlay:
+        // - sits at y=0 (very top edge, not clamped by top bar)
+        // - hidden from dock/taskbar, Alt+Tab, and Activities Overview
+        let window = gtk_window_new(if island { 1 } else { 0 });
         let title = CString::new(if island { "MyNitro Island" } else { "MyNitro" }).unwrap();
         let icon = CString::new("mynitro").unwrap();
         gtk_window_set_title(window, title.as_ptr());
         gtk_window_set_icon_name(window, icon.as_ptr());
 
-        let mut target_pos: Option<(c_int, c_int)> = None;
+        let mut live_state: Option<Box<LiveIslandState>> = None;
 
         if island {
-            let island_w = cfg.width + 20;
-            let island_h = 64;
+            let mut geo = GdkRectangle {
+                x: 0,
+                y: 0,
+                width: 1920,
+                height: 1080,
+            };
+            let display = gdk_display_get_default();
+            if !display.is_null() {
+                let mut mon = gdk_display_get_primary_monitor(display);
+                if mon.is_null() {
+                    mon = gdk_display_get_monitor(display, 0);
+                }
+                if !mon.is_null() {
+                    gdk_monitor_get_geometry(mon, &mut geo);
+                }
+            }
+
+            let (x, y, w) = compute_island_rect(geo, cfg);
+
             gtk_window_set_decorated(window, 0);
-            gtk_window_set_type_hint(window, 6); // GDK_WINDOW_TYPE_HINT_DOCK
             gtk_window_set_accept_focus(window, 0);
             gtk_window_set_keep_above(window, 1);
             gtk_window_stick(window);
             gtk_window_set_skip_taskbar_hint(window, 1);
             gtk_window_set_skip_pager_hint(window, 1);
             gtk_window_set_resizable(window, 0);
-            gtk_window_set_default_size(window, island_w, island_h);
+            gtk_window_set_default_size(window, w, ISLAND_H);
+            gtk_window_move(window, x, y);
 
             let screen = gtk_widget_get_screen(window);
             if !screen.is_null() {
@@ -160,36 +229,15 @@ pub fn run_window(url: &str, island: bool, cfg: &IslandConfig) {
                 }
             }
 
-            let display = gdk_display_get_default();
-            if !display.is_null() {
-                let mut mon = gdk_display_get_primary_monitor(display);
-                if mon.is_null() {
-                    mon = gdk_display_get_monitor(display, 0);
-                }
-                if !mon.is_null() {
-                    let mut geo = GdkRectangle {
-                        x: 0,
-                        y: 0,
-                        width: 1920,
-                        height: 1080,
-                    };
-                    gdk_monitor_get_geometry(mon, &mut geo);
-
-                    let x = match cfg.position.as_str() {
-                        "top-left" | "bottom-left" => geo.x + cfg.offset_x,
-                        "top-right" | "bottom-right" => geo.x + geo.width - island_w - cfg.offset_x,
-                        _ => geo.x + (geo.width - island_w) / 2,
-                    };
-                    let y = match cfg.position.as_str() {
-                        "bottom-center" | "bottom-left" | "bottom-right" => {
-                            geo.y + geo.height - island_h - cfg.offset_y
-                        }
-                        _ => geo.y + cfg.offset_y,
-                    };
-                    target_pos = Some((x, y));
-                    gtk_window_move(window, x, y);
-                }
-            }
+            live_state = Some(Box::new(LiveIslandState {
+                window,
+                monitor: geo,
+                last_x: x,
+                last_y: y,
+                last_w: w,
+                move_fn: *gtk_window_move,
+                resize_fn: *gtk_window_resize,
+            }));
         } else {
             gtk_window_set_default_size(window, 1360, 860);
             gtk_window_maximize(window);
@@ -219,9 +267,10 @@ pub fn run_window(url: &str, island: bool, cfg: &IslandConfig) {
         gtk_container_add(window, webview);
         gtk_widget_show_all(window);
 
-        // Re-apply move after show_all so XWayland/Mutter places it at exact (x, y)
-        if let Some((x, y)) = target_pos {
-            gtk_window_move(window, x, y);
+        if let Some(ref mut st) = live_state {
+            gtk_window_move(window, st.last_x, st.last_y);
+            let ptr_state = (st.as_mut() as *mut LiveIslandState) as *mut c_void;
+            g_timeout_add(90, sync_island_geometry, ptr_state);
         }
 
         gtk_main();

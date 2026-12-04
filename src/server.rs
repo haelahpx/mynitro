@@ -76,7 +76,8 @@ pub fn start_server(island_only: bool) -> u16 {
     let media_tracker = Arc::new(MediaTracker::new());
     let mut collector = TelemetryCollector::new();
     let initial_tel = collector.collect();
-    let initial_ai = collect_ai_usage();
+    let initial_cfg = load_config();
+    let initial_ai = collect_ai_usage(&initial_cfg);
     let initial_media = media_tracker.poll();
 
     let shared = Arc::new(Mutex::new(AppShared {
@@ -103,7 +104,8 @@ pub fn start_server(island_only: bool) -> u16 {
             thread::sleep(Duration::from_secs(if island_only { 2 } else { 1 }));
             let snap = collector.collect();
             let ai_opt = if tick % 10 == 0 {
-                Some(collect_ai_usage())
+                let cfg = load_config();
+                Some(collect_ai_usage(&cfg))
             } else {
                 None
             };
@@ -198,18 +200,15 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<AppShared>>) {
             respond(&mut stream, "200 OK", "application/json", json.as_bytes());
         }
         ("POST", "/api/config") => {
-            let prev = load_config();
             let res = match serde_json::from_str::<IslandConfig>(body) {
                 Ok(raw) => {
                     let cfg = raw.sanitized();
                     match save_config(&cfg) {
                         Ok(()) => {
-                            let geometry_changed = prev.position != cfg.position
-                                || prev.offset_x != cfg.offset_x
-                                || prev.offset_y != cfg.offset_y
-                                || prev.width != cfg.width;
-                            if geometry_changed && is_island_running() {
-                                let _ = start_island();
+                            // Live island polls config every 90ms and moves/resizes smoothly in place
+                            let fresh_ai = collect_ai_usage(&cfg);
+                            if let Ok(mut g) = state.lock() {
+                                g.ai = fresh_ai;
                             }
                             serde_json::json!({ "ok": true, "config": cfg }).to_string()
                         }

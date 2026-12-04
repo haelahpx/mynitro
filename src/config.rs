@@ -9,9 +9,9 @@ use std::process::Command;
 pub struct IslandConfig {
     /// "top-center" | "top-left" | "top-right" | "bottom-center" | "bottom-left" | "bottom-right"
     pub position: String,
-    /// Distance in px from the top or bottom edge
+    /// Vertical offset in px from top/bottom edge (0 = flush at very top edge)
     pub offset_y: i32,
-    /// Horizontal margin in px (used for left/right positions)
+    /// Horizontal offset in px (can be negative or positive for fine manual positioning)
     pub offset_x: i32,
     /// Pill width in px (420..760)
     pub width: i32,
@@ -19,20 +19,26 @@ pub struct IslandConfig {
     pub opacity: u8,
     /// "auto" | "lyrics" | "ai"
     pub mode: String,
-    /// Dim/hide pill when no music is playing and no AI tool is active
     pub auto_hide_idle: bool,
     pub show_controls: bool,
     pub show_claude: bool,
     pub show_gemini: bool,
     pub show_gpt: bool,
+    /// Configurable 5-hour & weekly token budgets (in millions of tokens) for ring percentages
+    pub claude_5h_budget_m: f64,
+    pub claude_weekly_budget_m: f64,
+    pub gemini_5h_budget_m: f64,
+    pub gemini_weekly_budget_m: f64,
+    pub gpt_5h_budget_m: f64,
+    pub gpt_weekly_budget_m: f64,
 }
 
 impl Default for IslandConfig {
     fn default() -> Self {
         Self {
             position: "top-center".to_string(),
-            offset_y: 38,
-            offset_x: 18,
+            offset_y: 2,
+            offset_x: 0,
             width: 540,
             opacity: 94,
             mode: "auto".to_string(),
@@ -41,6 +47,12 @@ impl Default for IslandConfig {
             show_claude: true,
             show_gemini: true,
             show_gpt: true,
+            claude_5h_budget_m: 15.0,
+            claude_weekly_budget_m: 100.0,
+            gemini_5h_budget_m: 15.0,
+            gemini_weekly_budget_m: 100.0,
+            gpt_5h_budget_m: 15.0,
+            gpt_weekly_budget_m: 100.0,
         }
     }
 }
@@ -61,10 +73,16 @@ impl IslandConfig {
         if !["auto", "lyrics", "ai"].contains(&self.mode.as_str()) {
             self.mode = "auto".to_string();
         }
-        self.offset_y = self.offset_y.clamp(0, 240);
-        self.offset_x = self.offset_x.clamp(0, 240);
+        self.offset_y = self.offset_y.clamp(-20, 1200);
+        self.offset_x = self.offset_x.clamp(-1600, 1600);
         self.width = self.width.clamp(420, 760);
         self.opacity = self.opacity.clamp(65, 100);
+        self.claude_5h_budget_m = self.claude_5h_budget_m.clamp(0.5, 500.0);
+        self.claude_weekly_budget_m = self.claude_weekly_budget_m.clamp(1.0, 2000.0);
+        self.gemini_5h_budget_m = self.gemini_5h_budget_m.clamp(0.5, 500.0);
+        self.gemini_weekly_budget_m = self.gemini_weekly_budget_m.clamp(1.0, 2000.0);
+        self.gpt_5h_budget_m = self.gpt_5h_budget_m.clamp(0.5, 500.0);
+        self.gpt_weekly_budget_m = self.gpt_weekly_budget_m.clamp(1.0, 2000.0);
         self
     }
 }

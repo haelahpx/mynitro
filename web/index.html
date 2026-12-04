@@ -742,6 +742,101 @@
     color: var(--text);
   }
 
+  /* AI Circular Quota Gauges */
+  .ring-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 4px;
+  }
+
+  .ring-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px 10px;
+  }
+
+  .ring-wrap {
+    position: relative;
+    width: 84px;
+    height: 84px;
+    margin-bottom: 8px;
+  }
+
+  .ring-wrap svg {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+  }
+
+  .ring-wrap circle {
+    fill: none;
+    stroke-width: 7;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .ring-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ring-pct {
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  .ring-title { font-size: 11.5px; font-weight: 600; color: var(--text-2); }
+  .ring-reset { font-size: 11px; color: var(--text-3); margin-top: 2px; }
+
+  /* Arrow Key Manual Position Pad */
+  .nudge-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+  }
+
+  .nudge-box.kbd-active {
+    border-color: var(--cyan);
+    box-shadow: 0 0 0 1px rgba(100, 210, 255, 0.25);
+  }
+
+  .dpad {
+    display: grid;
+    grid-template-columns: repeat(3, 30px);
+    grid-template-rows: repeat(2, 28px);
+    gap: 4px;
+  }
+
+  .dpad button {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: var(--trough);
+    color: var(--text);
+    border-radius: 7px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+
+  .dpad button:hover { background: #36363a; border-color: var(--cyan); }
+  .dpad button:active { transform: scale(0.93); }
+
   @keyframes toastIn {
     from { opacity: 0; transform: translateX(16px); }
     to { opacity: 1; transform: translateX(0); }
@@ -1050,20 +1145,7 @@
           <span class="card-title">Claude Code</span>
           <span class="badge orange" id="ai-claude-status">Not Detected</span>
         </div>
-        <div class="hero-row">
-          <span class="hero-val num" id="ai-claude-today">0</span>
-          <span class="hero-sub">tokens today</span>
-        </div>
-        <div class="kv-grid">
-          <div class="kv-box">
-            <div class="kv-label">All-Time Tokens</div>
-            <div class="kv-val num" id="ai-claude-total">0</div>
-          </div>
-          <div class="kv-box">
-            <div class="kv-label">Sessions</div>
-            <div class="kv-val num" id="ai-claude-sessions">0</div>
-          </div>
-        </div>
+        <div class="ring-pair" id="ai-claude-rings"></div>
       </div>
 
       <div class="card">
@@ -1071,20 +1153,7 @@
           <span class="card-title">Gemini CLI</span>
           <span class="badge blue" id="ai-gemini-status">Not Detected</span>
         </div>
-        <div class="hero-row">
-          <span class="hero-val num" id="ai-gemini-today">0</span>
-          <span class="hero-sub">tokens today</span>
-        </div>
-        <div class="kv-grid">
-          <div class="kv-box">
-            <div class="kv-label">All-Time Tokens</div>
-            <div class="kv-val num" id="ai-gemini-total">0</div>
-          </div>
-          <div class="kv-box">
-            <div class="kv-label">Sessions</div>
-            <div class="kv-val num" id="ai-gemini-sessions">0</div>
-          </div>
-        </div>
+        <div class="ring-pair" id="ai-gemini-rings"></div>
       </div>
 
       <div class="card">
@@ -1092,20 +1161,7 @@
           <span class="card-title">GPT / Codex</span>
           <span class="badge green" id="ai-gpt-status">Not Detected</span>
         </div>
-        <div class="hero-row">
-          <span class="hero-val num" id="ai-gpt-today">0</span>
-          <span class="hero-sub">tokens today</span>
-        </div>
-        <div class="kv-grid">
-          <div class="kv-box">
-            <div class="kv-label">All-Time Tokens</div>
-            <div class="kv-val num" id="ai-gpt-total">0</div>
-          </div>
-          <div class="kv-box">
-            <div class="kv-label">Sessions</div>
-            <div class="kv-val num" id="ai-gpt-sessions">0</div>
-          </div>
-        </div>
+        <div class="ring-pair" id="ai-gpt-rings"></div>
       </div>
     </div>
 
@@ -1163,10 +1219,26 @@
           <button data-imode="ai">AI Only</button>
         </div>
 
-        <div class="setting-row">
-          <span>Edge Offset <span class="num" style="color:var(--text-3)" id="cfg-offsety-val">38px</span></span>
-          <input class="range-mini" type="range" id="cfg-offsety" min="0" max="140" value="38" />
+        <div style="font-size:12px; color:var(--text-3); margin-bottom:6px;">Manual Arrow Key Position</div>
+        <div class="nudge-box" id="nudge-box">
+          <div>
+            <div style="font-size:12.5px; font-weight:600;" class="num" id="cfg-xy-val">X: 0px · Y: 2px</div>
+            <div style="font-size:11px; color:var(--text-3); margin-top:2px;">Use Arrow Keys (Shift = 20px)</div>
+            <div style="display:flex; gap:6px; margin-top:7px;">
+              <button class="chip-toggle" id="btn-kbd-nudge">Keyboard Mode</button>
+              <button class="chip-toggle" id="btn-reset-xy">Reset Top</button>
+            </div>
+          </div>
+          <div class="dpad">
+            <div></div>
+            <button data-dx="0" data-dy="-6" title="Move Up (↑)">&#9650;</button>
+            <div></div>
+            <button data-dx="-10" data-dy="0" title="Move Left (←)">&#9664;</button>
+            <button data-dx="0" data-dy="6" title="Move Down (↓)">&#9660;</button>
+            <button data-dx="10" data-dy="0" title="Move Right (→)">&#9654;</button>
+          </div>
         </div>
+
         <div class="setting-row">
           <span>Pill Width <span class="num" style="color:var(--text-3)" id="cfg-width-val">540px</span></span>
           <input class="range-mini" type="range" id="cfg-width" min="420" max="760" step="10" value="540" />
@@ -1289,7 +1361,7 @@ async function toggleIsland() {
   }
 }
 
-function saveIslandConfig(immediate = false) {
+function saveIslandConfig(immediate = false, silent = false) {
   if (!islandCfg) return;
   clearTimeout(cfgSaveTimer);
   const run = async () => {
@@ -1304,14 +1376,16 @@ function saveIslandConfig(immediate = false) {
         showToast("error", "Settings Error", data.error || "Could not save settings");
       } else {
         islandCfg = data.config;
-        showToast("success", "Island Updated", `Position: ${islandCfg.position} · ${islandCfg.width}px`, 2000);
+        if (!silent) {
+          showToast("success", "Island Updated", `Position: ${islandCfg.position} · ${islandCfg.width}px`, 1800);
+        }
       }
     } catch (err) {
       showToast("error", "Connection Error", err.message);
     }
   };
   if (immediate) run();
-  else cfgSaveTimer = setTimeout(run, 300);
+  else cfgSaveTimer = setTimeout(run, 180);
 }
 
 function syncIslandSettingsUI(cfg, running) {
@@ -1332,8 +1406,7 @@ function syncIslandSettingsUI(cfg, running) {
   document.querySelectorAll("#island-mode-seg button").forEach((b) => {
     b.classList.toggle("active", b.dataset.imode === islandCfg.mode);
   });
-  $("cfg-offsety").value = islandCfg.offset_y;
-  $("cfg-offsety-val").textContent = `${islandCfg.offset_y}px`;
+  $("cfg-xy-val").textContent = `X: ${islandCfg.offset_x}px · Y: ${islandCfg.offset_y}px`;
   $("cfg-width").value = islandCfg.width;
   $("cfg-width-val").textContent = `${islandCfg.width}px`;
   $("cfg-opacity").value = islandCfg.opacity;
@@ -1344,6 +1417,49 @@ function syncIslandSettingsUI(cfg, running) {
   $("cfg-gemini").classList.toggle("on", !!islandCfg.show_gemini);
   $("cfg-gpt").classList.toggle("on", !!islandCfg.show_gpt);
 }
+
+let kbdNudgeOn = false;
+
+function nudgeIsland(dx, dy) {
+  if (!islandCfg) return;
+  const isBottom = islandCfg.position.startsWith("bottom");
+  islandCfg.offset_x = Math.max(-1600, Math.min(1600, (islandCfg.offset_x || 0) + dx));
+  islandCfg.offset_y = Math.max(-20, Math.min(1200, (islandCfg.offset_y || 0) + (isBottom ? -dy : dy)));
+  $("cfg-xy-val").textContent = `X: ${islandCfg.offset_x}px · Y: ${islandCfg.offset_y}px`;
+  saveIslandConfig(true, true);
+}
+
+$("btn-kbd-nudge").onclick = () => {
+  kbdNudgeOn = !kbdNudgeOn;
+  $("btn-kbd-nudge").classList.toggle("on", kbdNudgeOn);
+  $("nudge-box").classList.toggle("kbd-active", kbdNudgeOn);
+  if (kbdNudgeOn) {
+    showToast("success", "Arrow Keys Active", "Press ↑ ↓ ← → to move the Island (hold Shift for larger steps).", 2600);
+  }
+};
+
+$("btn-reset-xy").onclick = () => {
+  if (!islandCfg) return;
+  islandCfg.position = "top-center";
+  islandCfg.offset_x = 0;
+  islandCfg.offset_y = 2;
+  syncIslandSettingsUI(islandCfg, lastData && lastData.island_running);
+  saveIslandConfig(true);
+};
+
+document.querySelectorAll(".dpad button").forEach((btn) => {
+  btn.onclick = () => nudgeIsland(parseInt(btn.dataset.dx, 10), parseInt(btn.dataset.dy, 10));
+});
+
+window.addEventListener("keydown", (e) => {
+  if (!kbdNudgeOn) return;
+  if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+  const step = e.shiftKey ? 20 : 4;
+  if (e.key === "ArrowUp") { e.preventDefault(); nudgeIsland(0, -step); }
+  else if (e.key === "ArrowDown") { e.preventDefault(); nudgeIsland(0, step); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); nudgeIsland(-step, 0); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); nudgeIsland(step, 0); }
+});
 
 async function sendMedia(action) {
   try {
@@ -1378,13 +1494,6 @@ document.querySelectorAll("#island-mode-seg button").forEach((btn) => {
     syncIslandSettingsUI(islandCfg, lastData && lastData.island_running);
     saveIslandConfig(true);
   };
-});
-
-$("cfg-offsety").addEventListener("input", (e) => {
-  if (!islandCfg) return;
-  islandCfg.offset_y = parseInt(e.target.value, 10);
-  $("cfg-offsety-val").textContent = `${islandCfg.offset_y}px`;
-  saveIslandConfig(false);
 });
 
 $("cfg-width").addEventListener("input", (e) => {
@@ -1883,19 +1992,52 @@ function render(d) {
   renderProcesses(d.processes, d.meta.self_pid);
   syncIslandSettingsUI(d.island_config, d.island_running);
 
-  // AI Usage cards
+function fmtResetFull(secs) {
+  if (!secs || secs <= 0) return "Ready";
+  const d = Math.floor(secs / 86400);
+  const h = Math.floor((secs % 86400) / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  if (d > 0) return `Resets in ${d}d ${h}h`;
+  if (h > 0) return `Resets in ${h}h ${m}m`;
+  return `Resets in ${m}m`;
+}
+
+function buildRingCard(title, pct, resetSecs, tokens, color) {
+  const r = 34;
+  const circ = 2 * Math.PI * r;
+  const clamped = Math.max(0, Math.min(100, pct || 0));
+  const offset = circ * (1 - clamped / 100);
+  const strokeCol = clamped >= 85 ? "var(--red)" : color;
+  return `
+    <div class="ring-item" title="${fmtTok(tokens)} tokens in window">
+      <div class="ring-wrap">
+        <svg viewBox="0 0 84 84">
+          <circle cx="42" cy="42" r="${r}" stroke="rgba(255,255,255,0.08)" />
+          <circle cx="42" cy="42" r="${r}" stroke="${strokeCol}" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" />
+        </svg>
+        <div class="ring-center">
+          <span class="ring-pct num">${Math.round(clamped)}%</span>
+        </div>
+      </div>
+      <div class="ring-title">${title}</div>
+      <div class="ring-reset num">${fmtResetFull(resetSecs)}</div>
+    </div>
+  `;
+}
+
+  // AI Quota Ring Cards
   if (d.ai) {
     const map = [
-      ["claude", d.ai.claude],
-      ["gemini", d.ai.gemini],
-      ["gpt", d.ai.gpt],
+      ["claude", d.ai.claude, "#ff9f0a"],
+      ["gemini", d.ai.gemini, "#64d2ff"],
+      ["gpt", d.ai.gpt, "#30d158"],
     ];
-    map.forEach(([k, u]) => {
+    map.forEach(([k, u, col]) => {
       const statusEl = $(`ai-${k}-status`);
       statusEl.textContent = u.active_now ? "Active Now" : u.detected ? (u.last_model || "Installed") : "Not Detected";
-      $(`ai-${k}-today`).textContent = fmtTok(u.today_tokens);
-      $(`ai-${k}-total`).textContent = fmtTok(u.total_tokens);
-      $(`ai-${k}-sessions`).textContent = `${u.today_sessions} today · ${u.total_sessions} total`;
+      $(`ai-${k}-rings`).innerHTML =
+        buildRingCard("5-Hour", u.window_5h_pct, u.window_5h_reset_secs, u.window_5h_tokens, col) +
+        buildRingCard("Weekly", u.weekly_pct, u.weekly_reset_secs, u.weekly_tokens, col);
     });
   }
 
