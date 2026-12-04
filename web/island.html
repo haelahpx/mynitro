@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>MyNitro Island</title>
+<style>
+  :root {
+    --bg: rgba(12, 12, 15, 0.94);
+    --border: rgba(255, 255, 255, 0.13);
+    --text: #f5f5f7;
+    --text-2: #98989d;
+    --claude: #ff9f0a;
+    --gemini: #64d2ff;
+    --gpt: #30d158;
+    --red: #ff453a;
+    --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: transparent !important;
+    overflow: hidden;
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .island {
+    width: 540px;
+    height: 46px;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 12px 0 14px;
+    color: var(--text);
+    transition: border-color 0.2s ease, background 0.2s ease;
+  }
+
+  .island:hover {
+    border-color: rgba(255, 255, 255, 0.22);
+  }
+
+  .left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .logo {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+  }
+
+  /* Animated Equalizer */
+  .eq {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 14px;
+    width: 16px;
+  }
+
+  .eq span {
+    display: block;
+    width: 3px;
+    border-radius: 2px;
+    background: linear-gradient(180deg, #64d2ff, #30d158);
+    animation: eqBounce 0.9s ease-in-out infinite;
+  }
+
+  .eq span:nth-child(1) { height: 6px; animation-delay: 0s; }
+  .eq span:nth-child(2) { height: 13px; animation-delay: 0.18s; }
+  .eq span:nth-child(3) { height: 9px; animation-delay: 0.34s; }
+  .eq span:nth-child(4) { height: 11px; animation-delay: 0.1s; }
+  .eq.paused span { animation: none; height: 4px; opacity: 0.5; }
+
+  @keyframes eqBounce {
+    0%, 100% { transform: scaleY(0.35); }
+    50% { transform: scaleY(1); }
+  }
+
+  /* Center Content */
+  .center {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  /* Lyrics View */
+  .lyric-wrap {
+    width: 100%;
+    text-align: center;
+    overflow: hidden;
+  }
+
+  .lyric-line {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    letter-spacing: -0.01em;
+    animation: lyricIn 0.28s ease;
+  }
+
+  .lyric-sub {
+    font-size: 10.5px;
+    color: var(--text-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  @keyframes lyricIn {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* AI Usage View */
+  .ai-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .ai-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .ai-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+  }
+
+  .ai-dot.claude { background: var(--claude); }
+  .ai-dot.gemini { background: var(--gemini); }
+  .ai-dot.gpt { background: var(--gpt); }
+  .ai-dot.pulse { box-shadow: 0 0 8px currentColor; animation: pulse 1.8s infinite; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  .ai-name { color: var(--text-2); font-weight: 500; }
+  .ai-val { color: var(--text); font-weight: 600; }
+
+  /* Right controls */
+  .right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .icon-btn {
+    appearance: none;
+    border: none;
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--text-2);
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    font-size: 11px;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .icon-btn:hover { background: rgba(255, 255, 255, 0.18); color: var(--text); }
+  .icon-btn.close:hover { background: rgba(255, 69, 58, 0.3); color: #fff; }
+
+  .pill-btn {
+    appearance: none;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-2);
+    font-family: var(--font);
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 4px 8px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .pill-btn:hover { background: rgba(255, 255, 255, 0.15); color: var(--text); }
+</style>
+</head>
+<body>
+  <div class="island" id="island">
+    <div class="left" id="left-slot">
+      <img class="logo" src="/logo.svg" alt="MyNitro" />
+    </div>
+
+    <div class="center" id="center-slot">
+      <div class="ai-row" id="ai-row"></div>
+    </div>
+
+    <div class="right" id="right-slot">
+      <button class="pill-btn" id="mode-btn" title="Switch view">AI</button>
+      <button class="icon-btn close" id="close-btn" title="Close Island">&times;</button>
+    </div>
+  </div>
+
+<script>
+let modeOverride = null; // null = auto, "ai" | "media"
+let lastLyricText = "";
+let lastData = null;
+
+function fmtTok(n) {
+  if (!n || n <= 0) return "0";
+  if (n >= 1e9) return (n / 1e9).toFixed(1) + "B";
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + "K";
+  return String(n);
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+async function mediaCtrl(action) {
+  await fetch("/api/media", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action }),
+  }).catch(() => {});
+}
+
+document.getElementById("mode-btn").onclick = () => {
+  if (!lastData) return;
+  const showingMedia = isShowingMedia(lastData);
+  modeOverride = showingMedia ? "ai" : "media";
+  render(lastData);
+};
+
+document.getElementById("close-btn").onclick = () => {
+  fetch("/api/island/close", { method: "POST" }).catch(() => {});
+};
+
+function isShowingMedia(d) {
+  if (modeOverride === "ai") return false;
+  if (modeOverride === "media") return true;
+  return d.media && d.media.status === "Playing" && d.media.title;
+}
+
+function render(d) {
+  lastData = d;
+  const showMedia = isShowingMedia(d);
+  const left = document.getElementById("left-slot");
+  const center = document.getElementById("center-slot");
+  const right = document.getElementById("right-slot");
+
+  if (showMedia && d.media && d.media.title) {
+    const paused = d.media.status !== "Playing";
+    left.innerHTML = `<div class="eq ${paused ? "paused" : ""}"><span></span><span></span><span></span><span></span></div>`;
+
+    const mainText = d.media.current_lyric
+      ? d.media.current_lyric
+      : (d.media.lyrics_loading ? `♪ ${d.media.title}` : `♪ ${d.media.title}${d.media.artist ? " — " + d.media.artist : ""}`);
+    const subText = d.media.current_lyric
+      ? `${d.media.title}${d.media.artist ? " · " + d.media.artist : ""}`
+      : (d.media.lyrics_loading ? "Syncing lyrics…" : (d.media.player || "Now Playing"));
+
+    if (mainText !== lastLyricText) {
+      lastLyricText = mainText;
+      center.innerHTML = `
+        <div class="lyric-wrap">
+          <div class="lyric-line">${escapeHtml(mainText)}</div>
+          <div class="lyric-sub">${escapeHtml(subText)}</div>
+        </div>
+      `;
+    }
+
+    right.innerHTML = `
+      <button class="icon-btn" onclick="mediaCtrl('previous')" title="Previous">&#9198;</button>
+      <button class="icon-btn" onclick="mediaCtrl('play_pause')" title="Play/Pause">${paused ? "&#9654;" : "&#9208;"}</button>
+      <button class="icon-btn" onclick="mediaCtrl('next')" title="Next">&#9197;</button>
+      <button class="pill-btn" id="mode-btn">AI</button>
+      <button class="icon-btn close" id="close-btn">&times;</button>
+    `;
+  } else {
+    lastLyricText = "";
+    left.innerHTML = `<img class="logo" src="/logo.svg" alt="MyNitro" />`;
+
+    const tools = [
+      { key: "claude", label: "Claude", d: d.ai.claude },
+      { key: "gemini", label: "Gemini", d: d.ai.gemini },
+      { key: "gpt", label: "GPT", d: d.ai.gpt },
+    ];
+
+    center.innerHTML = `<div class="ai-row">${tools.map((t) => {
+      const val = t.d.today_tokens > 0 ? fmtTok(t.d.today_tokens) : fmtTok(t.d.total_tokens);
+      const suffix = t.d.today_tokens > 0 ? " today" : "";
+      return `
+        <div class="ai-chip" title="${t.d.name}: ${fmtTok(t.d.total_tokens)} total · ${t.d.total_sessions} sessions">
+          <span class="ai-dot ${t.key} ${t.d.active_now ? "pulse" : ""}"></span>
+          <span class="ai-name">${t.label}</span>
+          <span class="ai-val">${val}${suffix}</span>
+        </div>
+      `;
+    }).join("")}</div>`;
+
+    const hasSong = d.media && d.media.title;
+    right.innerHTML = `
+      ${hasSong ? `<button class="pill-btn" id="mode-btn">Lyrics</button>` : `<span style="font-size:11px; color:var(--text-2); padding:0 4px;">${d.cpu_temp ?? "--"}°</span>`}
+      <button class="icon-btn close" id="close-btn">&times;</button>
+    `;
+  }
+
+  const mBtn = document.getElementById("mode-btn");
+  if (mBtn) {
+    mBtn.onclick = () => {
+      modeOverride = isShowingMedia(d) ? "ai" : "media";
+      lastLyricText = "";
+      render(d);
+    };
+  }
+  const cBtn = document.getElementById("close-btn");
+  if (cBtn) {
+    cBtn.onclick = () => fetch("/api/island/close", { method: "POST" }).catch(() => {});
+  }
+}
+
+async function poll() {
+  try {
+    const res = await fetch("/api/island");
+    if (res.ok) render(await res.json());
+  } catch (_) {}
+}
+
+poll();
+setInterval(poll, 500);
+</script>
+</body>
+</html>

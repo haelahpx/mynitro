@@ -685,10 +685,15 @@
 
   <div class="segmented" role="tablist">
     <button class="active" data-tab="overview">Overview</button>
+    <button data-tab="ai">AI &amp; Media</button>
     <button data-tab="processes" id="tab-proc-btn">Task Manager</button>
   </div>
 
   <div class="topbar-right">
+    <button class="pill" id="btn-launch-island" style="cursor:pointer; transition:border-color 0.15s ease;" title="Open floating Dynamic Island overlay">
+      <span class="dot" style="background:var(--cyan); color:var(--cyan);"></span>
+      <span>Dynamic Island</span>
+    </button>
     <div class="pill num" id="pill-battery" style="display:none">
       <span class="dot green" id="pill-bat-dot"></span>
       <span id="pill-bat-text">--%</span>
@@ -961,6 +966,102 @@
     </div>
   </section>
 
+  <!-- AI & MEDIA VIEW -->
+  <section class="view" id="view-ai">
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Claude Code</span>
+          <span class="badge orange" id="ai-claude-status">Not Detected</span>
+        </div>
+        <div class="hero-row">
+          <span class="hero-val num" id="ai-claude-today">0</span>
+          <span class="hero-sub">tokens today</span>
+        </div>
+        <div class="kv-grid">
+          <div class="kv-box">
+            <div class="kv-label">All-Time Tokens</div>
+            <div class="kv-val num" id="ai-claude-total">0</div>
+          </div>
+          <div class="kv-box">
+            <div class="kv-label">Sessions</div>
+            <div class="kv-val num" id="ai-claude-sessions">0</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Gemini CLI</span>
+          <span class="badge blue" id="ai-gemini-status">Not Detected</span>
+        </div>
+        <div class="hero-row">
+          <span class="hero-val num" id="ai-gemini-today">0</span>
+          <span class="hero-sub">tokens today</span>
+        </div>
+        <div class="kv-grid">
+          <div class="kv-box">
+            <div class="kv-label">All-Time Tokens</div>
+            <div class="kv-val num" id="ai-gemini-total">0</div>
+          </div>
+          <div class="kv-box">
+            <div class="kv-label">Sessions</div>
+            <div class="kv-val num" id="ai-gemini-sessions">0</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">GPT / Codex</span>
+          <span class="badge green" id="ai-gpt-status">Not Detected</span>
+        </div>
+        <div class="hero-row">
+          <span class="hero-val num" id="ai-gpt-today">0</span>
+          <span class="hero-sub">tokens today</span>
+        </div>
+        <div class="kv-grid">
+          <div class="kv-box">
+            <div class="kv-label">All-Time Tokens</div>
+            <div class="kv-val num" id="ai-gpt-total">0</div>
+          </div>
+          <div class="kv-box">
+            <div class="kv-label">Sessions</div>
+            <div class="kv-val num" id="ai-gpt-sessions">0</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="flex:1; justify-content:space-between;">
+      <div class="card-head">
+        <span class="card-title">Now Playing &amp; Synced Lyrics</span>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <span class="badge" id="media-player-badge">No Active Player</span>
+          <button class="btn-action" id="btn-launch-island-2">Launch Floating Island</button>
+        </div>
+      </div>
+
+      <div style="text-align:center; padding: 28px 16px;">
+        <div style="font-size:13px; color:var(--text-2); margin-bottom:10px;" id="media-track-meta">Play any song in Spotify, YouTube Music, Chrome, or Firefox to display live synced lyrics.</div>
+        <div style="font-size:28px; font-weight:600; letter-spacing:-0.02em; color:var(--text); min-height:40px;" id="media-lyric-cur">—</div>
+        <div style="font-size:15px; color:var(--text-3); margin-top:8px; min-height:22px;" id="media-lyric-next"></div>
+      </div>
+
+      <div>
+        <div class="bar-track thin" style="margin-bottom:12px;"><div class="bar-fill" id="media-prog-bar" style="width:0%; background:var(--cyan);"></div></div>
+        <div style="display:flex; align-items:center; justify-content:space-between;">
+          <span class="num" style="font-size:12px; color:var(--text-3);" id="media-time">0:00 / 0:00</span>
+          <div style="display:flex; gap:6px;">
+            <button class="btn-action" onclick="sendMedia('previous')">Prev</button>
+            <button class="btn-action" id="media-play-btn" onclick="sendMedia('play_pause')">Play / Pause</button>
+            <button class="btn-action" onclick="sendMedia('next')">Next</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- TASK MANAGER -->
   <section class="view" id="view-processes">
     <div class="card proc-card">
@@ -1015,6 +1116,52 @@ let offlineErrors = 0;
 let pendingKill = null;
 
 const $ = (id) => document.getElementById(id);
+
+function fmtTok(n) {
+  if (!n || n <= 0) return "0";
+  if (n >= 1e9) return (n / 1e9).toFixed(2) + "B";
+  if (n >= 1e6) return (n / 1e6).toFixed(2) + "M";
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + "K";
+  return String(n);
+}
+
+function fmtMmSs(s) {
+  const sec = Math.max(0, Math.floor(s || 0));
+  const m = Math.floor(sec / 60);
+  const r = sec % 60;
+  return `${m}:${r < 10 ? "0" : ""}${r}`;
+}
+
+async function launchIsland() {
+  try {
+    const res = await fetch("/api/island/launch", { method: "POST" });
+    const data = await res.json();
+    if (!data.ok) {
+      showToast("error", "Dynamic Island Error", data.error || "Failed to launch overlay");
+    } else {
+      showToast("success", "Dynamic Island Launched", "Floating pill is now active on top of your screen.", 3000);
+    }
+  } catch (err) {
+    showToast("error", "Connection Error", err.message);
+  }
+}
+
+async function sendMedia(action) {
+  try {
+    const res = await fetch("/api/media", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    const data = await res.json();
+    if (!data.ok) showToast("error", "Media Control", data.error || "No active player");
+  } catch (err) {
+    showToast("error", "Connection Error", err.message);
+  }
+}
+
+$("btn-launch-island").onclick = launchIsland;
+$("btn-launch-island-2").onclick = launchIsland;
 
 function fmtBytes(b) {
   if (!b || b <= 0) return "0 B";
@@ -1473,6 +1620,41 @@ function render(d) {
   $("net-tx-tot").textContent = `Total ↑ ${fmtBytes(d.network.tx_total_bytes)}`;
 
   renderProcesses(d.processes, d.meta.self_pid);
+
+  // AI Usage cards
+  if (d.ai) {
+    const map = [
+      ["claude", d.ai.claude],
+      ["gemini", d.ai.gemini],
+      ["gpt", d.ai.gpt],
+    ];
+    map.forEach(([k, u]) => {
+      const statusEl = $(`ai-${k}-status`);
+      statusEl.textContent = u.active_now ? "Active Now" : u.detected ? (u.last_model || "Installed") : "Not Detected";
+      $(`ai-${k}-today`).textContent = fmtTok(u.today_tokens);
+      $(`ai-${k}-total`).textContent = fmtTok(u.total_tokens);
+      $(`ai-${k}-sessions`).textContent = `${u.today_sessions} today · ${u.total_sessions} total`;
+    });
+  }
+
+  // Media & Synced Lyrics card
+  if (d.media && d.media.title) {
+    $("media-player-badge").textContent = `${d.media.player} · ${d.media.status}`;
+    $("media-track-meta").textContent = `${d.media.title}${d.media.artist ? " — " + d.media.artist : ""}`;
+    $("media-lyric-cur").textContent = d.media.current_lyric || (d.media.lyrics_loading ? "Fetching synced lyrics…" : "♪ Instrumental / No synced lyrics");
+    $("media-lyric-next").textContent = d.media.next_lyric || "";
+    const pct = d.media.length_sec > 0 ? Math.min(100, (d.media.position_sec / d.media.length_sec) * 100) : 0;
+    $("media-prog-bar").style.width = `${pct}%`;
+    $("media-time").textContent = `${fmtMmSs(d.media.position_sec)} / ${fmtMmSs(d.media.length_sec)}`;
+    $("media-play-btn").textContent = d.media.status === "Playing" ? "Pause" : "Play";
+  } else {
+    $("media-player-badge").textContent = "Idle";
+    $("media-track-meta").textContent = "Play any song in Spotify, YouTube Music, Chrome, or Firefox to display live synced lyrics.";
+    $("media-lyric-cur").textContent = "—";
+    $("media-lyric-next").textContent = "";
+    $("media-prog-bar").style.width = "0%";
+    $("media-time").textContent = "0:00 / 0:00";
+  }
 }
 
 async function poll() {
