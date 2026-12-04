@@ -10,7 +10,8 @@
 .mynitro-bar-lyric {
   font-weight: 600;
   font-size: 13px;
-  max-width: 420px;
+  max-width: 480px;
+  padding: 0 6px;
 }
 
 .mynitro-pop-box {

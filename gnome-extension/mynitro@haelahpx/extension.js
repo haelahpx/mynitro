@@ -25,9 +25,58 @@ function fmtGb(bytes) {
     return `${(bytes / (1024 ** 3)).toFixed(1)} GB`;
 }
 
-function clipText(str, maxLen) {
-    if (!str) return '';
-    return str.length > maxLen ? `${str.slice(0, maxLen - 1)}…` : str;
+function escapeMarkup(s) {
+    return GLib.markup_escape_text(String(s || ''), -1);
+}
+
+/**
+ * Builds Pango markup for word-by-word karaoke highlighting + smart windowing
+ * around the active word so long lines never clip the word being sung.
+ */
+function buildKaraokeMarkup(text, progress, maxChars, accentHex) {
+    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) return '';
+
+    const p = Math.max(0, Math.min(1, progress));
+    const curIdx = Math.min(words.length - 1, Math.floor(p * words.length));
+
+    // Select a readable slice of words centered around curIdx if the full line exceeds maxChars
+    let start = 0;
+    let end = words.length;
+    if (text.length > maxChars) {
+        let len = words[curIdx].length;
+        start = curIdx;
+        end = curIdx + 1;
+        while (start > 0 || end < words.length) {
+            let expanded = false;
+            if (end < words.length && len + 1 + words[end].length <= maxChars) {
+                len += 1 + words[end].length;
+                end++;
+                expanded = true;
+            }
+            if (start > 0 && len + 1 + words[start - 1].length <= maxChars) {
+                len += 1 + words[start - 1].length;
+                start--;
+                expanded = true;
+            }
+            if (!expanded) break;
+        }
+    }
+
+    const parts = [];
+    if (start > 0) parts.push('<span foreground="#ffffff45">…</span>');
+    for (let i = start; i < end; i++) {
+        const w = escapeMarkup(words[i]);
+        if (i < curIdx) {
+            parts.push(`<span foreground="#ffffff" weight="700">${w}</span>`);
+        } else if (i === curIdx) {
+            parts.push(`<span foreground="${accentHex}" weight="800" size="108%">${w}</span>`);
+        } else {
+            parts.push(`<span foreground="#ffffff78" weight="500">${w}</span>`);
+        }
+    }
+    if (end < words.length) parts.push('<span foreground="#ffffff45">…</span>');
+    return parts.join(' ');
 }
 
 export default class MyNitroExtension extends Extension {
@@ -37,20 +86,20 @@ export default class MyNitroExtension extends Extension {
         this._decoder = new TextDecoder('utf-8');
         this._currentPos = 'center';
         this._inFlight = false;
-        this._marqueeFull = '';
-        this._marqueeMax = 52;
-        this._marqueeOffset = 0;
-        this._marqueeHold = 0;
+        this._lastLineIdx = -2;
+        this._lastData = null;
+        this._lastPollMs = 0;
 
         this._buildIndicator(this._currentPos);
 
         this._poll();
-        this._timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 650, () => {
+        this._timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
             this._poll();
             return GLib.SOURCE_CONTINUE;
         });
-        this._marqueeId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 180, () => {
-            this._tickMarquee();
+        // Smooth 200ms karaoke word progression tick between polls
+        this._karaokeId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => {
+            if (this._lastData) this._renderBarLyrics(this._lastData);
             return GLib.SOURCE_CONTINUE;
         });
     }
@@ -60,9 +109,9 @@ export default class MyNitroExtension extends Extension {
             GLib.source_remove(this._timerId);
             this._timerId = null;
         }
-        if (this._marqueeId) {
-            GLib.source_remove(this._marqueeId);
-            this._marqueeId = null;
+        if (this._karaokeId) {
+            GLib.source_remove(this._karaokeId);
+            this._karaokeId = null;
         }
         if (this._indicator) {
             this._indicator.destroy();
@@ -206,30 +255,63 @@ export default class MyNitroExtension extends Extension {
         });
     }
 
-    _tickMarquee() {
-        if (!this._barLabel || !this._marqueeFull) return;
-        const full = this._marqueeFull;
-        const max = this._marqueeMax;
-        if (full.length <= max) return;
+    _renderBarLyrics(d) {
+        if (!this._barLabel) return;
+        const cfg = d.config || {};
+        const maxChars = cfg.max_lyric_chars || 52;
+        const m = d.media;
+        const isPlaying = m && m.status === 'Playing' && m.title;
+        if (!isPlaying || cfg.show_lyrics === false) return;
 
-        if (this._marqueeHold > 0) {
-            this._marqueeHold--;
-            return;
-        }
+        // Interpolate playback position smoothly between 500ms daemon polls
+        const elapsed = Math.min(0.6, Math.max(0, (Date.now() - this._lastPollMs) / 1000));
+        const pos = (m.position_sec || 0) + elapsed;
 
-        const overflow = full.length - max;
-        this._marqueeOffset++;
-        if (this._marqueeOffset > overflow) {
-            this._marqueeOffset = 0;
-            this._marqueeHold = 7;
-        } else if (this._marqueeOffset === overflow) {
-            this._marqueeHold = 7;
+        const lines = m.lyrics_lines || [];
+        const idx = m.current_line_index;
+
+        this._barLabel.set_style_class_name('mynitro-bar-lyric');
+
+        if (m.current_lyric && idx != null && lines[idx]) {
+            let wordProgress = 1.0;
+            if (m.is_synced) {
+                const startT = lines[idx].time;
+                const nextT = lines[idx + 1] ? lines[idx + 1].time : (m.length_sec || startT + 4.0);
+                const span = Math.max(0.8, Math.min(12.0, nextT - startT));
+                wordProgress = Math.max(0, Math.min(1, (pos - startT) / span));
+            }
+
+            if (idx !== this._lastLineIdx) {
+                this._lastLineIdx = idx;
+                this._barLabel.opacity = 135;
+                this._barLabel.ease({
+                    opacity: 255,
+                    duration: 220,
+                    mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                });
+            }
+
+            const karaoke = buildKaraokeMarkup(m.current_lyric, wordProgress, maxChars, '#64d2ff');
+            this._barLabel.clutter_text.set_markup(`<span foreground="#64d2ff">♪</span>  ${karaoke}`);
+
+            // Also update popover active lyric with matching karaoke highlight
+            if (this._popLyricCur) {
+                this._popLyricCur.clutter_text.set_markup(
+                    buildKaraokeMarkup(m.current_lyric, wordProgress, 999, '#64d2ff')
+                );
+            }
+        } else {
+            const fallback = `${m.title}${m.artist ? ' — ' + m.artist : ''}`;
+            const clipped = fallback.length > maxChars ? `${fallback.slice(0, maxChars - 1)}…` : fallback;
+            this._barLabel.clutter_text.set_markup(
+                `<span foreground="#64d2ff">♪</span>  <span foreground="#ffffff" weight="600">${escapeMarkup(clipped)}</span>`
+            );
         }
-        const slice = full.slice(this._marqueeOffset, this._marqueeOffset + max);
-        this._barLabel.set_text(`♪  ${slice}`);
     }
 
     _render(d) {
+        this._lastData = d;
+        this._lastPollMs = Date.now();
         const cfg = d.config || {};
         const desiredPos = cfg.bar_position || 'center';
         if (desiredPos !== this._currentPos) {
@@ -237,25 +319,12 @@ export default class MyNitroExtension extends Extension {
             this._buildIndicator(desiredPos);
         }
 
-        const maxChars = cfg.max_lyric_chars || 52;
         const isPlaying = d.media && d.media.status === 'Playing' && d.media.title;
 
-        // Top Bar Text (with smooth marquee for long lyrics)
         if (isPlaying && cfg.show_lyrics !== false) {
-            const rawLine = d.media.current_lyric
-                ? d.media.current_lyric
-                : `${d.media.title}${d.media.artist ? ' — ' + d.media.artist : ''}`;
-            this._barLabel.set_style_class_name('mynitro-bar-lyric');
-            this._marqueeMax = maxChars;
-            if (rawLine !== this._marqueeFull) {
-                this._marqueeFull = rawLine;
-                this._marqueeOffset = 0;
-                this._marqueeHold = 6;
-                this._barLabel.set_text(`♪  ${rawLine.slice(0, maxChars)}`);
-            }
+            this._renderBarLyrics(d);
         } else {
-            this._marqueeFull = '';
-            this._marqueeOffset = 0;
+            this._lastLineIdx = -2;
             const parts = [];
             if (cfg.show_ai !== false && d.ai) {
                 if (cfg.show_claude !== false && d.ai.claude.enabled)
@@ -269,7 +338,7 @@ export default class MyNitroExtension extends Extension {
                 parts.push(`${d.cpu_temp}°C`);
             }
             this._barLabel.set_style_class_name('mynitro-bar-label');
-            this._barLabel.set_text(parts.length ? parts.join(' · ') : 'MyNitro');
+            this._barLabel.clutter_text.set_markup(escapeMarkup(parts.length ? parts.join(' · ') : 'MyNitro'));
         }
 
         // Popover: Media
