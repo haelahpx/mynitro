@@ -1,4 +1,8 @@
 use crate::ai_usage::{collect_ai_usage, AiUsageSummary};
+use crate::config::{
+    clear_island_pid, is_island_running, load_config, save_config, start_island, stop_island,
+    IslandConfig,
+};
 use crate::media::{MediaState, MediaTracker};
 use crate::system::{
     kill_process, read_fan_setting, read_profile, set_fan_speed, set_profile, TelemetryCollector,
@@ -7,7 +11,6 @@ use crate::system::{
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -45,12 +48,15 @@ struct FullPayload {
     telemetry: TelemetrySnapshot,
     ai: AiUsageSummary,
     media: MediaState,
+    island_running: bool,
+    island_config: IslandConfig,
 }
 
 #[derive(Clone, Serialize)]
 struct IslandPayload {
     ai: AiUsageSummary,
     media: MediaState,
+    config: IslandConfig,
     cpu_temp: Option<u32>,
     gpu_temp: Option<u32>,
     fan_mode: String,
@@ -80,7 +86,6 @@ pub fn start_server(island_only: bool) -> u16 {
         media_tracker: Arc::clone(&media_tracker),
     }));
 
-    // Fast 500ms media + lyrics poller for smooth lyric sync
     let media_state = Arc::clone(&shared);
     let tracker_bg = Arc::clone(&media_tracker);
     thread::spawn(move || loop {
@@ -91,7 +96,6 @@ pub fn start_server(island_only: bool) -> u16 {
         }
     });
 
-    // 1s system telemetry + 10s AI usage scanner
     let tel_state = Arc::clone(&shared);
     thread::spawn(move || {
         let mut tick: u64 = 1;
@@ -159,6 +163,8 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<AppShared>>) {
                         telemetry: g.telemetry.clone(),
                         ai: g.ai.clone(),
                         media: g.media.clone(),
+                        island_running: is_island_running(),
+                        island_config: load_config(),
                     };
                     serde_json::to_string(&payload).unwrap_or_else(|_| "{}".to_string())
                 }
@@ -176,6 +182,7 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<AppShared>>) {
                     let payload = IslandPayload {
                         ai: g.ai.clone(),
                         media: g.media.clone(),
+                        config: load_config(),
                         cpu_temp: g.telemetry.cpu.temp_c,
                         gpu_temp: g.telemetry.gpu.temp_c,
                         fan_mode,
@@ -185,6 +192,67 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<AppShared>>) {
                 Err(_) => "{}".to_string(),
             };
             respond(&mut stream, "200 OK", "application/json", json.as_bytes());
+        }
+        ("GET", "/api/config") => {
+            let json = serde_json::to_string(&load_config()).unwrap_or_else(|_| "{}".to_string());
+            respond(&mut stream, "200 OK", "application/json", json.as_bytes());
+        }
+        ("POST", "/api/config") => {
+            let prev = load_config();
+            let res = match serde_json::from_str::<IslandConfig>(body) {
+                Ok(raw) => {
+                    let cfg = raw.sanitized();
+                    match save_config(&cfg) {
+                        Ok(()) => {
+                            let geometry_changed = prev.position != cfg.position
+                                || prev.offset_x != cfg.offset_x
+                                || prev.offset_y != cfg.offset_y
+                                || prev.width != cfg.width;
+                            if geometry_changed && is_island_running() {
+                                let _ = start_island();
+                            }
+                            serde_json::json!({ "ok": true, "config": cfg }).to_string()
+                        }
+                        Err(e) => serde_json::json!({ "ok": false, "error": e }).to_string(),
+                    }
+                }
+                Err(e) => {
+                    serde_json::json!({ "ok": false, "error": format!("Invalid config: {e}") })
+                        .to_string()
+                }
+            };
+            respond(&mut stream, "200 OK", "application/json", res.as_bytes());
+        }
+        ("POST", "/api/island/toggle") => {
+            let res = if is_island_running() {
+                stop_island();
+                serde_json::json!({ "ok": true, "running": false }).to_string()
+            } else {
+                match start_island() {
+                    Ok(()) => serde_json::json!({ "ok": true, "running": true }).to_string(),
+                    Err(e) => serde_json::json!({ "ok": false, "error": e }).to_string(),
+                }
+            };
+            respond(&mut stream, "200 OK", "application/json", res.as_bytes());
+        }
+        ("POST", "/api/island/launch") => {
+            let res = match start_island() {
+                Ok(()) => serde_json::json!({ "ok": true, "running": true }).to_string(),
+                Err(e) => serde_json::json!({ "ok": false, "error": e }).to_string(),
+            };
+            respond(&mut stream, "200 OK", "application/json", res.as_bytes());
+        }
+        ("POST", "/api/island/hide") => {
+            stop_island();
+            respond(&mut stream, "200 OK", "application/json", b"{\"ok\":true,\"running\":false}");
+        }
+        ("POST", "/api/island/close") => {
+            clear_island_pid();
+            respond(&mut stream, "200 OK", "application/json", b"{\"ok\":true}");
+            thread::spawn(|| {
+                thread::sleep(Duration::from_millis(80));
+                std::process::exit(0);
+            });
         }
         ("POST", "/api/media") => {
             let res = match serde_json::from_str::<MediaActionRequest>(body) {
@@ -199,21 +267,6 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<AppShared>>) {
                 Err(e) => serde_json::json!({ "ok": false, "error": format!("Invalid request: {e}") }).to_string(),
             };
             respond(&mut stream, "200 OK", "application/json", res.as_bytes());
-        }
-        ("POST", "/api/island/launch") => {
-            let exe = std::env::current_exe().unwrap_or_else(|_| "mynitro".into());
-            let res = match Command::new(exe).arg("--island").spawn() {
-                Ok(_) => serde_json::json!({ "ok": true }).to_string(),
-                Err(e) => serde_json::json!({ "ok": false, "error": format!("Failed to launch island: {e}") }).to_string(),
-            };
-            respond(&mut stream, "200 OK", "application/json", res.as_bytes());
-        }
-        ("POST", "/api/island/close") => {
-            respond(&mut stream, "200 OK", "application/json", b"{\"ok\":true}");
-            thread::spawn(|| {
-                thread::sleep(Duration::from_millis(80));
-                std::process::exit(0);
-            });
         }
         ("POST", "/api/fan") => {
             let res = match serde_json::from_str::<FanRequest>(body) {

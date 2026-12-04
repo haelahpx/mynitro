@@ -1,3 +1,4 @@
+use crate::config::IslandConfig;
 use libloading::{Library, Symbol};
 use std::ffi::{c_char, c_double, c_int, c_uint, c_void, CString};
 use std::ptr;
@@ -18,7 +19,7 @@ struct GdkRectangle {
     height: c_int,
 }
 
-pub fn run_window(url: &str, island: bool) {
+pub fn run_window(url: &str, island: bool, cfg: &IslandConfig) {
     unsafe {
         let glib = Library::new("libglib-2.0.so.0").expect("libglib-2.0.so.0 not found");
         let gobject = Library::new("libgobject-2.0.so.0").expect("libgobject-2.0.so.0 not found");
@@ -61,6 +62,10 @@ pub fn run_window(url: &str, island: bool) {
             gtk.get(b"gtk_window_set_skip_taskbar_hint\0").unwrap();
         let gtk_window_set_skip_pager_hint: Symbol<unsafe extern "C" fn(*mut c_void, c_int)> =
             gtk.get(b"gtk_window_set_skip_pager_hint\0").unwrap();
+        let gtk_window_set_accept_focus: Symbol<unsafe extern "C" fn(*mut c_void, c_int)> =
+            gtk.get(b"gtk_window_set_accept_focus\0").unwrap();
+        let gtk_window_set_type_hint: Symbol<unsafe extern "C" fn(*mut c_void, c_int)> =
+            gtk.get(b"gtk_window_set_type_hint\0").unwrap();
         let gtk_window_set_resizable: Symbol<unsafe extern "C" fn(*mut c_void, c_int)> =
             gtk.get(b"gtk_window_set_resizable\0").unwrap();
         let gtk_window_move: Symbol<unsafe extern "C" fn(*mut c_void, c_int, c_int)> =
@@ -131,10 +136,14 @@ pub fn run_window(url: &str, island: bool) {
         gtk_window_set_title(window, title.as_ptr());
         gtk_window_set_icon_name(window, icon.as_ptr());
 
+        let mut target_pos: Option<(c_int, c_int)> = None;
+
         if island {
-            let island_w = 560;
+            let island_w = cfg.width + 20;
             let island_h = 64;
             gtk_window_set_decorated(window, 0);
+            gtk_window_set_type_hint(window, 6); // GDK_WINDOW_TYPE_HINT_DOCK
+            gtk_window_set_accept_focus(window, 0);
             gtk_window_set_keep_above(window, 1);
             gtk_window_stick(window);
             gtk_window_set_skip_taskbar_hint(window, 1);
@@ -142,7 +151,6 @@ pub fn run_window(url: &str, island: bool) {
             gtk_window_set_resizable(window, 0);
             gtk_window_set_default_size(window, island_w, island_h);
 
-            // Enable transparent RGBA visual so only the rounded pill is visible
             let screen = gtk_widget_get_screen(window);
             if !screen.is_null() {
                 let visual = gdk_screen_get_rgba_visual(screen);
@@ -152,7 +160,6 @@ pub fn run_window(url: &str, island: bool) {
                 }
             }
 
-            // Center horizontally at top of primary monitor
             let display = gdk_display_get_default();
             if !display.is_null() {
                 let mut mon = gdk_display_get_primary_monitor(display);
@@ -160,10 +167,26 @@ pub fn run_window(url: &str, island: bool) {
                     mon = gdk_display_get_monitor(display, 0);
                 }
                 if !mon.is_null() {
-                    let mut geo = GdkRectangle { x: 0, y: 0, width: 1920, height: 1080 };
+                    let mut geo = GdkRectangle {
+                        x: 0,
+                        y: 0,
+                        width: 1920,
+                        height: 1080,
+                    };
                     gdk_monitor_get_geometry(mon, &mut geo);
-                    let x = geo.x + (geo.width - island_w) / 2;
-                    let y = geo.y + 8;
+
+                    let x = match cfg.position.as_str() {
+                        "top-left" | "bottom-left" => geo.x + cfg.offset_x,
+                        "top-right" | "bottom-right" => geo.x + geo.width - island_w - cfg.offset_x,
+                        _ => geo.x + (geo.width - island_w) / 2,
+                    };
+                    let y = match cfg.position.as_str() {
+                        "bottom-center" | "bottom-left" | "bottom-right" => {
+                            geo.y + geo.height - island_h - cfg.offset_y
+                        }
+                        _ => geo.y + cfg.offset_y,
+                    };
+                    target_pos = Some((x, y));
                     gtk_window_move(window, x, y);
                 }
             }
@@ -195,6 +218,12 @@ pub fn run_window(url: &str, island: bool) {
 
         gtk_container_add(window, webview);
         gtk_widget_show_all(window);
+
+        // Re-apply move after show_all so XWayland/Mutter places it at exact (x, y)
+        if let Some((x, y)) = target_pos {
+            gtk_window_move(window, x, y);
+        }
+
         gtk_main();
     }
 }

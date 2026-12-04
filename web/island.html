@@ -44,7 +44,15 @@
     gap: 10px;
     padding: 0 12px 0 14px;
     color: var(--text);
-    transition: border-color 0.2s ease, background 0.2s ease;
+    transition: opacity 0.25s ease, border-color 0.2s ease, background 0.2s ease;
+  }
+
+  .island.idle-hidden {
+    opacity: 0.08;
+  }
+
+  .island.idle-hidden:hover {
+    opacity: 1;
   }
 
   .island:hover {
@@ -272,12 +280,25 @@ document.getElementById("close-btn").onclick = () => {
 function isShowingMedia(d) {
   if (modeOverride === "ai") return false;
   if (modeOverride === "media") return true;
+  const cfgMode = d.config && d.config.mode ? d.config.mode : "auto";
+  if (cfgMode === "ai") return false;
+  if (cfgMode === "lyrics") return true;
   return d.media && d.media.status === "Playing" && d.media.title;
 }
 
 function render(d) {
   lastData = d;
+  const cfg = d.config || {};
+  const islandEl = document.getElementById("island");
+  if (cfg.width) islandEl.style.width = `${cfg.width}px`;
+  if (cfg.opacity) islandEl.style.background = `rgba(12, 12, 15, ${(cfg.opacity / 100).toFixed(2)})`;
+
+  const isMusicPlaying = d.media && d.media.status === "Playing" && d.media.title;
+  const isAiActive = d.ai && (d.ai.claude.active_now || d.ai.gemini.active_now || d.ai.gpt.active_now);
+  islandEl.classList.toggle("idle-hidden", !!(cfg.auto_hide_idle && !isMusicPlaying && !isAiActive));
+
   const showMedia = isShowingMedia(d);
+  const showControls = cfg.show_controls !== false;
   const left = document.getElementById("left-slot");
   const center = document.getElementById("center-slot");
   const right = document.getElementById("right-slot");
@@ -303,10 +324,14 @@ function render(d) {
       `;
     }
 
-    right.innerHTML = `
+    const ctrlHtml = showControls ? `
       <button class="icon-btn" onclick="mediaCtrl('previous')" title="Previous">&#9198;</button>
       <button class="icon-btn" onclick="mediaCtrl('play_pause')" title="Play/Pause">${paused ? "&#9654;" : "&#9208;"}</button>
       <button class="icon-btn" onclick="mediaCtrl('next')" title="Next">&#9197;</button>
+    ` : "";
+
+    right.innerHTML = `
+      ${ctrlHtml}
       <button class="pill-btn" id="mode-btn">AI</button>
       <button class="icon-btn close" id="close-btn">&times;</button>
     `;
@@ -315,10 +340,10 @@ function render(d) {
     left.innerHTML = `<img class="logo" src="/logo.svg" alt="MyNitro" />`;
 
     const tools = [
-      { key: "claude", label: "Claude", d: d.ai.claude },
-      { key: "gemini", label: "Gemini", d: d.ai.gemini },
-      { key: "gpt", label: "GPT", d: d.ai.gpt },
-    ];
+      { key: "claude", label: "Claude", show: cfg.show_claude !== false, d: d.ai.claude },
+      { key: "gemini", label: "Gemini", show: cfg.show_gemini !== false, d: d.ai.gemini },
+      { key: "gpt", label: "GPT", show: cfg.show_gpt !== false, d: d.ai.gpt },
+    ].filter((t) => t.show);
 
     center.innerHTML = `<div class="ai-row">${tools.map((t) => {
       const val = t.d.today_tokens > 0 ? fmtTok(t.d.today_tokens) : fmtTok(t.d.total_tokens);
