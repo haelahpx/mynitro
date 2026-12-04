@@ -4,17 +4,32 @@
 }
 
 .mynitro-stage {
-  min-height: 20px;
+  min-height: 22px;
 }
 
 .mynitro-bar-label {
   font-weight: 600;
   font-size: 13px;
+  color: #f5f5f7;
 }
 
-.mynitro-bar-lyric {
+.mynitro-lyric-dim {
   font-weight: 600;
   font-size: 13px;
+  color: rgba(255, 255, 255, 0.38);
+}
+
+.mynitro-lyric-lit {
+  font-weight: 600;
+  font-size: 13px;
+  color: #ffffff;
+}
+
+.mynitro-note-icon {
+  font-weight: 700;
+  font-size: 13px;
+  color: #64d2ff;
+  margin-right: 6px;
 }
 
 .mynitro-pop-box {

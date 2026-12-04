@@ -25,27 +25,48 @@ function fmtGb(bytes) {
     return `${(bytes / (1024 ** 3)).toFixed(1)} GB`;
 }
 
-function escapeMarkup(s) {
-    return GLib.markup_escape_text(String(s || ''), -1);
-}
-
 /**
- * Constant-width Pango karaoke markup (no font-size jumps -> zero horizontal jitter).
+ * A single animated slot supporting:
+ * - Liquid 60fps continuous clip-sweep karaoke highlight (dim base + clipped bright overlay)
+ * - Smooth GPU pixel panning for lines wider than the fixed stage width
+ * - Zero layout-width changes so GNOME's clock never shifts
  */
-function buildKaraokeMarkup(words, curIdx, accentHex) {
-    if (!words || words.length === 0) return '';
-    const parts = [];
-    for (let i = 0; i < words.length; i++) {
-        const w = escapeMarkup(words[i]);
-        if (i < curIdx) {
-            parts.push(`<span foreground="#ffffff">${w}</span>`);
-        } else if (i === curIdx) {
-            parts.push(`<span foreground="${accentHex}">${w}</span>`);
-        } else {
-            parts.push(`<span foreground="#ffffff66">${w}</span>`);
-        }
-    }
-    return parts.join(' ');
+function createLyricSlot() {
+    const root = new St.Widget({
+        layout_manager: new Clutter.BinLayout(),
+        y_align: Clutter.ActorAlign.CENTER,
+        x_align: Clutter.ActorAlign.START,
+    });
+
+    const dimLbl = new St.Label({
+        text: '',
+        style_class: 'mynitro-lyric-dim',
+        y_align: Clutter.ActorAlign.CENTER,
+        x_align: Clutter.ActorAlign.START,
+    });
+    dimLbl.clutter_text.set_ellipsize(Pango.EllipsizeMode.NONE);
+
+    const litClip = new St.Widget({
+        layout_manager: new Clutter.BinLayout(),
+        clip_to_allocation: true,
+        y_align: Clutter.ActorAlign.CENTER,
+        x_align: Clutter.ActorAlign.START,
+        width: 0,
+    });
+
+    const litLbl = new St.Label({
+        text: '',
+        style_class: 'mynitro-lyric-lit',
+        y_align: Clutter.ActorAlign.CENTER,
+        x_align: Clutter.ActorAlign.START,
+    });
+    litLbl.clutter_text.set_ellipsize(Pango.EllipsizeMode.NONE);
+
+    litClip.add_child(litLbl);
+    root.add_child(dimLbl);
+    root.add_child(litClip);
+
+    return { root, dimLbl, litClip, litLbl };
 }
 
 export default class MyNitroExtension extends Extension {
@@ -56,13 +77,10 @@ export default class MyNitroExtension extends Extension {
         this._currentPos = 'center';
         this._inFlight = false;
         this._lastData = null;
-        this._lastPollMs = 0;
-
-        // Smooth transition state
         this._activeSlotIdx = 0;
         this._displayedKey = '';
-        this._lastWordIdx = -1;
-        this._lastPanX = 0;
+        this._stageWidthPx = 320;
+        this._inLyricsMode = false;
 
         this._buildIndicator(this._currentPos);
 
@@ -71,20 +89,12 @@ export default class MyNitroExtension extends Extension {
             this._poll();
             return GLib.SOURCE_CONTINUE;
         });
-        this._karaokeId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 120, () => {
-            if (this._lastData) this._tickLyrics(this._lastData);
-            return GLib.SOURCE_CONTINUE;
-        });
     }
 
     disable() {
         if (this._timerId) {
             GLib.source_remove(this._timerId);
             this._timerId = null;
-        }
-        if (this._karaokeId) {
-            GLib.source_remove(this._karaokeId);
-            this._karaokeId = null;
         }
         if (this._indicator) {
             this._indicator.destroy();
@@ -96,61 +106,82 @@ export default class MyNitroExtension extends Extension {
         }
     }
 
-    _makeSlotLabel() {
-        const lbl = new St.Label({
-            text: '',
-            style_class: 'mynitro-bar-label',
-            y_align: Clutter.ActorAlign.CENTER,
-            x_align: Clutter.ActorAlign.START,
-        });
-        lbl.clutter_text.set_ellipsize(Pango.EllipsizeMode.NONE);
-        return lbl;
-    }
-
-    _activeLabel() {
-        return this._slots[this._activeSlotIdx];
-    }
-
     /**
-     * Silky 60fps Clutter crossfade + vertical slide between two stacked labels.
+     * Smooth 60fps Clutter crossfade + vertical slide between two stacked slots,
+     * with continuous GPU clip-sweep & pixel panning for synced lyrics.
      */
-    _crossfadeTo(markup, styleClass, slideUp = true) {
+    _crossfadeSlot({ text, isLyrics, sweepStartFrac = 1.0, remainingMs = 0, slideUp = true }) {
         if (!this._slots) return;
         const outIdx = this._activeSlotIdx;
         const inIdx = 1 - outIdx;
-        const outLbl = this._slots[outIdx];
-        const inLbl = this._slots[inIdx];
+        const outS = this._slots[outIdx];
+        const inS = this._slots[inIdx];
 
-        outLbl.remove_all_transitions();
-        inLbl.remove_all_transitions();
+        outS.root.remove_all_transitions();
+        outS.litClip.remove_all_transitions();
+        inS.root.remove_all_transitions();
+        inS.litClip.remove_all_transitions();
 
         const dir = slideUp ? 1 : -1;
 
-        outLbl.ease({
+        outS.root.ease({
             opacity: 0,
-            translation_y: -11 * dir,
+            translation_y: -12 * dir,
             duration: 240,
             mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
             onComplete: () => {
-                outLbl.translation_y = 0;
-                outLbl.translation_x = 0;
+                outS.root.translation_y = 0;
+                outS.root.translation_x = 0;
             },
         });
 
-        inLbl.set_style_class_name(styleClass);
-        inLbl.clutter_text.set_markup(markup);
-        inLbl.translation_x = 0;
-        inLbl.translation_y = 11 * dir;
-        inLbl.opacity = 0;
-        inLbl.ease({
+        inS.dimLbl.set_style_class_name(isLyrics ? 'mynitro-lyric-dim' : 'mynitro-bar-label');
+        inS.litLbl.set_style_class_name(isLyrics ? 'mynitro-lyric-lit' : 'mynitro-bar-label');
+        inS.dimLbl.set_text(text);
+        inS.litLbl.set_text(text);
+
+        const [, natW] = inS.dimLbl.get_preferred_width(-1);
+        const fullW = Math.max(1, Math.ceil(natW));
+        const stageW = this._stageWidthPx;
+
+        // Center short lines inside the fixed-width stage; start long lines at x=0 and pan smoothly
+        const startX = fullW < stageW ? Math.round((stageW - fullW) / 2) : 0;
+        inS.root.translation_x = startX;
+        inS.root.translation_y = 12 * dir;
+        inS.root.opacity = 0;
+
+        inS.root.ease({
             opacity: 255,
             translation_y: 0,
             duration: 300,
             mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
         });
 
+        if (isLyrics && remainingMs > 120) {
+            // Continuous 60fps GPU clip-sweep across every letter (zero word jumps!)
+            const startW = Math.round(fullW * Math.max(0, Math.min(1, sweepStartFrac)));
+            inS.litClip.set_width(startW);
+            inS.litClip.ease({
+                width: fullW,
+                duration: remainingMs,
+                mode: Clutter.AnimationMode.LINEAR,
+            });
+
+            // Continuous 60fps GPU pixel panning for lines wider than fixed stage
+            if (fullW > stageW) {
+                const overflow = fullW - stageW + 10;
+                inS.root.ease({
+                    translation_x: -overflow,
+                    duration: Math.max(400, remainingMs - 200),
+                    delay: 250,
+                    mode: Clutter.AnimationMode.EASE_IN_OUT_SINE,
+                });
+            }
+        } else {
+            inS.litClip.set_width(fullW);
+        }
+
         this._activeSlotIdx = inIdx;
-        this._lastPanX = 0;
     }
 
     _buildIndicator(position) {
@@ -161,31 +192,42 @@ export default class MyNitroExtension extends Extension {
 
         this._indicator = new PanelMenu.Button(0.5, 'MyNitro', false);
         this._displayedKey = '';
-        this._lastWordIdx = -1;
-        this._lastPanX = 0;
+        this._inLyricsMode = false;
 
         const barBox = new St.BoxLayout({
             style_class: 'mynitro-bar-box',
             y_align: Clutter.ActorAlign.CENTER,
         });
 
-        // Clipped dual-slot container for silky vertical crossfades & horizontal pixel panning
+        this._noteIcon = new St.Label({
+            text: '♪',
+            style_class: 'mynitro-note-icon',
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
+        });
+        barBox.add_child(this._noteIcon);
+
+        // Fixed-width clipped stage so GNOME's clock NEVER shifts when lyrics change length
         this._stage = new St.Widget({
             style_class: 'mynitro-stage',
             layout_manager: new Clutter.BinLayout(),
             clip_to_allocation: true,
             y_align: Clutter.ActorAlign.CENTER,
+            width: this._stageWidthPx,
         });
 
-        const s0 = this._makeSlotLabel();
-        const s1 = this._makeSlotLabel();
-        s0.clutter_text.set_markup('MyNitro');
-        s1.opacity = 0;
+        const s0 = createLyricSlot();
+        const s1 = createLyricSlot();
+        s0.dimLbl.set_style_class_name('mynitro-bar-label');
+        s0.dimLbl.set_text('MyNitro');
+        s0.litClip.set_width(0);
+        s1.root.opacity = 0;
+
         this._slots = [s0, s1];
         this._activeSlotIdx = 0;
 
-        this._stage.add_child(s0);
-        this._stage.add_child(s1);
+        this._stage.add_child(s0.root);
+        this._stage.add_child(s1.root);
         barBox.add_child(this._stage);
         this._indicator.add_child(barBox);
 
@@ -297,78 +339,8 @@ export default class MyNitroExtension extends Extension {
         });
     }
 
-    _tickLyrics(d) {
-        if (!this._stage || !this._slots) return;
-        const cfg = d.config || {};
-        const m = d.media;
-        const isPlaying = m && m.status === 'Playing' && m.title;
-        if (!isPlaying || cfg.show_lyrics === false) return;
-
-        const maxPx = Math.max(180, Math.min(540, (cfg.max_lyric_chars || 52) * 8));
-        this._stage.set_style(`max-width: ${maxPx}px;`);
-
-        const elapsed = Math.min(0.6, Math.max(0, (Date.now() - this._lastPollMs) / 1000));
-        const pos = (m.position_sec || 0) + elapsed;
-        const lines = m.lyrics_lines || [];
-        const idx = m.current_line_index;
-
-        if (m.current_lyric && idx != null && lines[idx]) {
-            const words = m.current_lyric.trim().split(/\s+/).filter(Boolean);
-            let wordProgress = 1.0;
-            if (m.is_synced) {
-                const startT = lines[idx].time;
-                const nextT = lines[idx + 1] ? lines[idx + 1].time : (m.length_sec || startT + 4.0);
-                const span = Math.max(0.8, Math.min(12.0, nextT - startT));
-                wordProgress = Math.max(0, Math.min(1, (pos - startT) / span));
-            }
-            const curWordIdx = Math.min(Math.max(0, words.length - 1), Math.floor(wordProgress * words.length));
-            const lineKey = `lyric:${m.title}:${idx}`;
-            const markup = `<span foreground="#64d2ff">♪</span>  ${buildKaraokeMarkup(words, curWordIdx, '#64d2ff')}`;
-
-            if (lineKey !== this._displayedKey) {
-                this._displayedKey = lineKey;
-                this._lastWordIdx = curWordIdx;
-                this._crossfadeTo(markup, 'mynitro-bar-lyric', true);
-            } else if (curWordIdx !== this._lastWordIdx) {
-                this._lastWordIdx = curWordIdx;
-                const lbl = this._activeLabel();
-                lbl.clutter_text.set_markup(markup);
-
-                // Smooth GPU pixel-panning when lyric exceeds visible maxPx width
-                const [, natW] = lbl.get_preferred_width(-1);
-                if (natW > maxPx) {
-                    const overflow = natW - maxPx + 12;
-                    const panProgress = Math.max(0, Math.min(1, (wordProgress - 0.12) / 0.76));
-                    const targetX = -Math.round(overflow * panProgress);
-                    if (Math.abs(targetX - this._lastPanX) >= 3) {
-                        this._lastPanX = targetX;
-                        lbl.ease({
-                            translation_x: targetX,
-                            duration: 380,
-                            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-                        });
-                    }
-                }
-            }
-
-            if (this._popLyricCur) {
-                this._popLyricCur.clutter_text.set_markup(buildKaraokeMarkup(words, curWordIdx, '#64d2ff'));
-            }
-        } else {
-            const fallback = `${m.title}${m.artist ? ' — ' + m.artist : ''}`;
-            const key = `track:${fallback}`;
-            if (key !== this._displayedKey) {
-                this._displayedKey = key;
-                this._lastWordIdx = -1;
-                const markup = `<span foreground="#64d2ff">♪</span>  <span foreground="#ffffff">${escapeMarkup(fallback)}</span>`;
-                this._crossfadeTo(markup, 'mynitro-bar-lyric', true);
-            }
-        }
-    }
-
     _render(d) {
         this._lastData = d;
-        this._lastPollMs = Date.now();
         const cfg = d.config || {};
         const desiredPos = cfg.bar_position || 'center';
         if (desiredPos !== this._currentPos) {
@@ -376,12 +348,58 @@ export default class MyNitroExtension extends Extension {
             this._buildIndicator(desiredPos);
         }
 
-        const isPlaying = d.media && d.media.status === 'Playing' && d.media.title;
+        const targetStageW = Math.max(200, Math.min(480, (cfg.max_lyric_chars || 52) * 7));
+        if (targetStageW !== this._stageWidthPx) {
+            this._stageWidthPx = targetStageW;
+            this._stage.set_width(targetStageW);
+        }
+
+        const m = d.media;
+        const isPlaying = m && m.status === 'Playing' && m.title;
 
         if (isPlaying && cfg.show_lyrics !== false) {
-            this._tickLyrics(d);
+            if (!this._inLyricsMode) {
+                this._inLyricsMode = true;
+                this._noteIcon.visible = true;
+                this._noteIcon.opacity = 0;
+                this._noteIcon.ease({ opacity: 255, duration: 240, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+            }
+
+            const lines = m.lyrics_lines || [];
+            const idx = m.current_line_index;
+
+            if (m.current_lyric && idx != null && lines[idx]) {
+                const lineKey = `lyric:${m.title}:${idx}`;
+                if (lineKey !== this._displayedKey) {
+                    this._displayedKey = lineKey;
+                    const startT = lines[idx].time;
+                    const nextT = lines[idx + 1] ? lines[idx + 1].time : (m.length_sec || startT + 4.0);
+                    const totalSpan = Math.max(0.8, Math.min(12.0, nextT - startT));
+                    const elapsed = Math.max(0, (m.position_sec || startT) - startT);
+                    const frac = Math.max(0, Math.min(0.95, elapsed / totalSpan));
+                    const remMs = Math.max(300, Math.round((totalSpan - elapsed) * 1000));
+
+                    this._crossfadeSlot({
+                        text: m.current_lyric,
+                        isLyrics: true,
+                        sweepStartFrac: m.is_synced ? frac : 1.0,
+                        remainingMs: m.is_synced ? remMs : 0,
+                        slideUp: true,
+                    });
+                }
+            } else {
+                const fallback = `${m.title}${m.artist ? ' — ' + m.artist : ''}`;
+                const key = `track:${fallback}`;
+                if (key !== this._displayedKey) {
+                    this._displayedKey = key;
+                    this._crossfadeSlot({ text: fallback, isLyrics: false, slideUp: true });
+                }
+            }
         } else {
-            this._stage.set_style('');
+            if (this._inLyricsMode) {
+                this._inLyricsMode = false;
+                this._noteIcon.visible = false;
+            }
             const parts = [];
             if (cfg.show_ai !== false && d.ai) {
                 if (cfg.show_claude !== false && d.ai.claude.enabled)
@@ -398,27 +416,30 @@ export default class MyNitroExtension extends Extension {
             const modeKey = `idle:${text}`;
             const wasLyrics = this._displayedKey.startsWith('lyric:') || this._displayedKey.startsWith('track:');
 
-            if (wasLyrics) {
-                // Smooth crossfade from Lyrics back to AI/Temp status
+            if (wasLyrics || this._displayedKey === '') {
                 this._displayedKey = modeKey;
-                this._crossfadeTo(escapeMarkup(text), 'mynitro-bar-label', false);
+                this._crossfadeSlot({ text, isLyrics: false, slideUp: false });
             } else if (modeKey !== this._displayedKey) {
                 this._displayedKey = modeKey;
-                const lbl = this._activeLabel();
-                lbl.set_style_class_name('mynitro-bar-label');
-                lbl.clutter_text.set_markup(escapeMarkup(text));
+                const s = this._slots[this._activeSlotIdx];
+                s.dimLbl.set_text(text);
+                s.litLbl.set_text(text);
+                const [, natW] = s.dimLbl.get_preferred_width(-1);
+                const fullW = Math.max(1, Math.ceil(natW));
+                s.litClip.set_width(fullW);
+                s.root.translation_x = fullW < this._stageWidthPx
+                    ? Math.round((this._stageWidthPx - fullW) / 2)
+                    : 0;
             }
         }
 
         // Popover: Media
-        if (d.media && d.media.title) {
-            this._popTrack.set_text(d.media.title);
-            this._popArtist.set_text(`${d.media.artist || d.media.player} · ${d.media.status}`);
-            if (!d.media.current_lyric) {
-                this._popLyricCur.set_text(d.media.lyrics_loading ? 'Syncing lyrics…' : '');
-            }
-            this._popLyricNext.set_text(d.media.next_lyric || '');
-            this._btnPlay.set_label(d.media.status === 'Playing' ? 'Pause' : 'Play');
+        if (m && m.title) {
+            this._popTrack.set_text(m.title);
+            this._popArtist.set_text(`${m.artist || m.player} · ${m.status}`);
+            this._popLyricCur.set_text(m.current_lyric || (m.lyrics_loading ? 'Syncing lyrics…' : ''));
+            this._popLyricNext.set_text(m.next_lyric || '');
+            this._btnPlay.set_label(m.status === 'Playing' ? 'Pause' : 'Play');
         } else {
             this._popTrack.set_text('Nothing playing');
             this._popArtist.set_text('Play music in Spotify, YouTube, or browser for live lyrics');
