@@ -1,0 +1,1497 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MyNitro</title>
+<style>
+  :root {
+    --bg: #0b0b0d;
+    --surface: rgba(26, 26, 29, 0.88);
+    --trough: rgba(14, 14, 16, 0.92);
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.14);
+    --text: #f5f5f7;
+    --text-2: #98989d;
+    --text-3: #636366;
+    --green: #30d158;
+    --orange: #ff9f0a;
+    --red: #ff453a;
+    --blue: #0a84ff;
+    --cyan: #64d2ff;
+    --radius-lg: 18px;
+    --radius-md: 12px;
+    --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    overflow-x: hidden;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    background-image:
+      radial-gradient(1000px 520px at 12% -10%, rgba(255, 69, 58, 0.08), transparent 60%),
+      radial-gradient(900px 520px at 88% -8%, rgba(10, 132, 255, 0.08), transparent 60%);
+    background-attachment: fixed;
+  }
+
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* Top Bar */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 24px;
+    background: rgba(11, 11, 13, 0.82);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .brand img {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  }
+
+  .brand-text h1 {
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+
+  .brand-meta {
+    font-size: 11.5px;
+    color: var(--text-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Segmented Control */
+  .segmented {
+    display: inline-flex;
+    background: var(--trough);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 3px;
+    gap: 2px;
+  }
+
+  .segmented.full { display: flex; width: 100%; }
+  .segmented.full button { flex: 1; }
+
+  .segmented button {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-2);
+    font-family: var(--font);
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 7px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    white-space: nowrap;
+  }
+
+  .segmented button:hover:not(.active) {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  .segmented button.active {
+    background: #36363a;
+    color: var(--text);
+    font-weight: 600;
+    border-color: var(--border-strong);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  }
+
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px currentColor;
+  }
+
+  .dot.red { background: var(--red); color: var(--red); }
+  .dot.green { background: var(--green); color: var(--green); }
+  .dot.orange { background: var(--orange); color: var(--orange); }
+
+  /* Full-Width Fluid Workspace */
+  .container {
+    width: 100%;
+    max-width: none;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 18px 24px 24px;
+  }
+
+  .view { display: none; flex: 1; }
+  .view.active {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    animation: fadeIn 0.18s ease;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Responsive Full-Width Bento Grid */
+  .grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .grid-main {
+    display: grid;
+    grid-template-columns: 5fr 7fr;
+    gap: 16px;
+    flex: 1;
+    min-height: 310px;
+  }
+
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  @media (max-width: 1120px) {
+    .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-main { grid-template-columns: 1fr; }
+    .grid-3 { grid-template-columns: 1fr; }
+  }
+
+  /* Elevated Glass Card */
+  .card {
+    background: var(--surface);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 18px 20px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .card-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-2);
+    letter-spacing: -0.01em;
+  }
+
+  .badge {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--text-2);
+  }
+
+  .badge.green { background: rgba(48, 209, 88, 0.14); color: var(--green); }
+  .badge.orange { background: rgba(255, 159, 10, 0.15); color: var(--orange); }
+  .badge.red { background: rgba(255, 69, 58, 0.16); color: var(--red); }
+  .badge.blue { background: rgba(10, 132, 255, 0.15); color: var(--cyan); }
+
+  /* Hero Metrics */
+  .hero-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .hero-val {
+    font-size: 36px;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+  }
+
+  .hero-sub {
+    font-size: 13px;
+    color: var(--text-2);
+    font-weight: 500;
+  }
+
+  .metric-foot {
+    margin-top: auto;
+    padding-top: 10px;
+    font-size: 12px;
+    color: var(--text-3);
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .truncate {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Progress Bars */
+  .bar-track {
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+
+  .bar-track.thin { height: 5px; }
+
+  .bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--green);
+    transition: width 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.3s ease;
+  }
+
+  /* Capsule Sliders */
+  .slider-block { margin-bottom: 16px; }
+
+  .slider-label-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 7px;
+    font-size: 13px;
+  }
+
+  .slider-label-row .rpm {
+    font-size: 12px;
+    color: var(--text-2);
+    margin-left: 6px;
+  }
+
+  .capsule-slider {
+    position: relative;
+    height: 28px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+
+  .capsule-slider.disabled {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+
+  .capsule-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    min-width: 28px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #dcdce2, #ffffff);
+    pointer-events: none;
+    transition: width 0.08s linear;
+  }
+
+  .capsule-fill::after {
+    content: "";
+    position: absolute;
+    right: 2px;
+    top: 2px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  }
+
+  .capsule-slider input[type="range"] {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: grab;
+  }
+
+  .capsule-slider input[type="range"]:active { cursor: grabbing; }
+
+  /* Toggle Switch */
+  .switch-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-2);
+    cursor: pointer;
+  }
+
+  .switch {
+    position: relative;
+    width: 38px;
+    height: 22px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    transition: background 0.2s ease;
+  }
+
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+    transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .switch.on { background: var(--green); }
+  .switch.on::after { transform: translateX(16px); }
+
+  .divider {
+    height: 1px;
+    background: var(--border);
+    margin: 14px 0;
+  }
+
+  .info-note {
+    font-size: 12px;
+    color: var(--text-3);
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    line-height: 1.4;
+  }
+
+  /* Live Telemetry Chart */
+  .chart-legend {
+    display: flex;
+    gap: 16px;
+    font-size: 12px;
+    color: var(--text-2);
+  }
+
+  .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+  .legend-swatch { width: 9px; height: 9px; border-radius: 3px; }
+
+  .chart-box {
+    position: relative;
+    flex: 1;
+    min-height: 220px;
+    width: 100%;
+  }
+
+  .chart-box svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+  }
+
+  /* Disks */
+  .disk-list { display: flex; flex-direction: column; gap: 13px; }
+  .disk-item-top { display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 5px; }
+  .disk-item-sub { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-3); margin-top: 4px; }
+
+  /* KV Boxes */
+  .kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .kv-box {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+  }
+  .kv-label { font-size: 11px; color: var(--text-3); margin-bottom: 3px; }
+  .kv-val { font-size: 14px; font-weight: 600; color: var(--text); }
+
+  /* Network */
+  .net-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+  .net-stat {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 16px;
+  }
+  .net-stat .label { font-size: 11.5px; color: var(--text-2); margin-bottom: 5px; }
+  .net-stat .val { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+
+  /* Task Manager Table */
+  .proc-card { flex: 1; }
+  .proc-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .search-input {
+    background: var(--trough);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 13px;
+    padding: 8px 14px;
+    width: 300px;
+    outline: none;
+    transition: border-color 0.2s ease;
+  }
+
+  .search-input:focus { border-color: var(--blue); }
+
+  .table-wrap {
+    overflow-y: auto;
+    max-height: calc(100vh - 210px);
+  }
+
+  table.proc-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+
+  table.proc-table th {
+    position: sticky;
+    top: 0;
+    background: #1a1a1d;
+    text-align: left;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-3);
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    z-index: 2;
+  }
+
+  table.proc-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    vertical-align: middle;
+  }
+
+  table.proc-table tr:hover td { background: rgba(255, 255, 255, 0.03); }
+
+  .right { text-align: right !important; }
+
+  .btn-action {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 5px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    margin-left: 6px;
+  }
+
+  .btn-action:hover { background: rgba(255, 255, 255, 0.13); border-color: var(--border-strong); }
+  .btn-action.danger { color: var(--red); border-color: rgba(255, 69, 58, 0.28); background: rgba(255, 69, 58, 0.1); }
+  .btn-action.danger:hover { background: rgba(255, 69, 58, 0.22); border-color: rgba(255, 69, 58, 0.55); }
+  .btn-action:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  /* Confirmation Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: rgba(0, 0, 0, 0.58);
+    backdrop-filter: blur(8px);
+    display: none;
+    place-items: center;
+  }
+
+  .modal-backdrop.open { display: grid; }
+
+  .modal {
+    width: 100%;
+    max-width: 400px;
+    background: #1e1e22;
+    border: 1px solid var(--border-strong);
+    border-radius: 18px;
+    padding: 22px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  }
+
+  .modal h3 { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+  .modal p { font-size: 13px; color: var(--text-2); line-height: 1.45; margin-bottom: 18px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+  .modal-btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 8px 16px;
+    border-radius: 9px;
+    cursor: pointer;
+  }
+  .modal-btn.primary { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; }
+
+  /* Toast Stack */
+  .toast-stack {
+    position: fixed;
+    top: 72px;
+    right: 24px;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 380px;
+    pointer-events: none;
+  }
+
+  .toast {
+    pointer-events: auto;
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: rgba(30, 30, 34, 0.94);
+    backdrop-filter: blur(24px);
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+    animation: toastIn 0.22s ease;
+  }
+
+  .toast.error { border-color: rgba(255, 69, 58, 0.45); }
+  .toast.warning { border-color: rgba(255, 159, 10, 0.45); }
+  .toast.success { border-color: rgba(48, 209, 88, 0.4); }
+
+  .toast-icon {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 700;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .toast.error .toast-icon { background: rgba(255, 69, 58, 0.2); color: var(--red); }
+  .toast.warning .toast-icon { background: rgba(255, 159, 10, 0.2); color: var(--orange); }
+  .toast.success .toast-icon { background: rgba(48, 209, 88, 0.2); color: var(--green); }
+
+  .toast-body { flex: 1; min-width: 0; }
+  .toast-title { font-size: 13px; font-weight: 600; color: var(--text); }
+  .toast-msg { font-size: 12px; color: var(--text-2); margin-top: 2px; line-height: 1.35; word-break: break-word; }
+
+  .toast-close {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--text-3);
+    font-size: 16px;
+    cursor: pointer;
+    line-height: 1;
+  }
+  .toast-close:hover { color: var(--text); }
+
+  @keyframes toastIn {
+    from { opacity: 0; transform: translateX(16px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <img src="/logo.svg" alt="MyNitro" />
+    <div class="brand-text">
+      <h1>MyNitro</h1>
+      <div class="brand-meta" id="sys-meta">Loading system…</div>
+    </div>
+  </div>
+
+  <div class="segmented" role="tablist">
+    <button class="active" data-tab="overview">Overview</button>
+    <button data-tab="processes" id="tab-proc-btn">Task Manager</button>
+  </div>
+
+  <div class="topbar-right">
+    <div class="pill num" id="pill-battery" style="display:none">
+      <span class="dot green" id="pill-bat-dot"></span>
+      <span id="pill-bat-text">--%</span>
+    </div>
+    <div class="pill num" id="pill-fan">
+      <span class="dot green" id="pill-fan-dot"></span>
+      <span id="pill-fan-text">Auto</span>
+    </div>
+  </div>
+</header>
+
+<div class="toast-stack" id="toast-stack"></div>
+
+<!-- End Task Confirmation Modal -->
+<div class="modal-backdrop" id="kill-modal">
+  <div class="modal">
+    <h3 id="modal-title">End Process?</h3>
+    <p id="modal-desc"></p>
+    <div class="modal-actions">
+      <button class="modal-btn" id="modal-cancel">Cancel</button>
+      <button class="modal-btn primary" id="modal-confirm">End Task</button>
+    </div>
+  </div>
+</div>
+
+<main class="container">
+  <!-- OVERVIEW -->
+  <section class="view active" id="view-overview">
+    <div class="grid-4">
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">CPU</span>
+          <span class="badge green num" id="cpu-badge">--%</span>
+        </div>
+        <div class="hero-row">
+          <span class="hero-val num" id="cpu-temp">--°</span>
+          <span class="hero-sub num" id="cpu-freq">-- GHz</span>
+        </div>
+        <div class="bar-track thin"><div class="bar-fill" id="cpu-bar" style="width:0%"></div></div>
+        <div class="metric-foot">
+          <span class="truncate" id="cpu-model">Processor</span>
+          <span class="num" id="cpu-load">Load --</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">GPU</span>
+          <span class="badge blue num" id="gpu-badge">--%</span>
+        </div>
+        <div class="hero-row">
+          <span class="hero-val num" id="gpu-temp">--°</span>
+          <span class="hero-sub num" id="gpu-power">-- W</span>
+        </div>
+        <div class="bar-track thin"><div class="bar-fill" id="gpu-bar" style="width:0%"></div></div>
+        <div class="metric-foot">
+          <span class="truncate" id="gpu-name">Graphics</span>
+          <span class="num" id="gpu-vram">--</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Memory</span>
+          <span class="badge num" id="mem-badge">--%</span>
+        </div>
+        <div class="hero-row">
+          <span class="hero-val num" id="mem-used">--</span>
+          <span class="hero-sub num" id="mem-total">of -- GB</span>
+        </div>
+        <div class="bar-track thin"><div class="bar-fill" id="mem-bar" style="width:0%"></div></div>
+        <div class="metric-foot">
+          <span class="num" id="mem-avail">-- free</span>
+          <span class="num" id="mem-swap">Swap --</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Storage (/)</span>
+          <span class="badge num" id="nvme-badge">Storage</span>
+        </div>
+        <div class="hero-row">
+          <span class="hero-val num" id="disk-free">--</span>
+          <span class="hero-sub">free</span>
+        </div>
+        <div class="bar-track thin"><div class="bar-fill" id="disk-bar" style="width:0%"></div></div>
+        <div class="metric-foot">
+          <span class="num" id="disk-summary">-- / --</span>
+          <span class="num" id="disk-pct">--%</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-main">
+      <!-- Control Center -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Performance &amp; Fan Control</span>
+          <label class="switch-row" id="sync-toggle">
+            <span>Link Fans</span>
+            <span class="switch" id="sync-switch"></span>
+          </label>
+        </div>
+
+        <div id="profile-section" style="margin-bottom: 14px;">
+          <div style="font-size:12px; color:var(--text-3); margin-bottom:8px;">Power Profile</div>
+          <div class="segmented full" id="profile-segmented"></div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div id="fan-sliders-area">
+          <div class="slider-block">
+            <div class="slider-label-row">
+              <span>CPU Fan <span class="rpm num" id="cpu-rpm-text">0 RPM</span></span>
+              <strong class="num" id="cpu-pct-text">0%</strong>
+            </div>
+            <div class="capsule-slider" id="cpu-slider-wrap">
+              <div class="capsule-fill" id="cpu-slider-fill" style="width:0%"></div>
+              <input type="range" id="cpu-slider" min="0" max="100" value="0" />
+            </div>
+          </div>
+
+          <div class="slider-block">
+            <div class="slider-label-row">
+              <span>GPU Fan <span class="rpm num" id="gpu-rpm-text">0 RPM</span></span>
+              <strong class="num" id="gpu-pct-text">0%</strong>
+            </div>
+            <div class="capsule-slider" id="gpu-slider-wrap">
+              <div class="capsule-fill" id="gpu-slider-fill" style="width:0%"></div>
+              <input type="range" id="gpu-slider" min="0" max="100" value="0" />
+            </div>
+          </div>
+        </div>
+
+        <div id="fan-generic-note" class="info-note" style="display:none; margin-bottom:12px;">
+          Manual fan override is active on Acer WMI (<code>linuwu_sense</code>) hardware. Live fan RPM and system power profiles remain available on all Linux devices.
+        </div>
+
+        <div style="margin-top:auto; padding-top:6px;" id="preset-wrap">
+          <div class="segmented full" id="preset-segmented">
+            <button data-preset="0,0">Auto</button>
+            <button data-preset="45,45">Quiet 45%</button>
+            <button data-preset="70,70">Cool 70%</button>
+            <button data-preset="100,100">Max</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Chart -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Live Telemetry (60s)</span>
+          <div class="chart-legend">
+            <span class="legend-item"><span class="legend-swatch" style="background:var(--red)"></span>CPU °C</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:var(--cyan)"></span>GPU °C</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:var(--green)"></span>CPU Load %</span>
+          </div>
+        </div>
+        <div class="chart-box">
+          <svg id="telemetry-svg" viewBox="0 0 600 220" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="gradCpu" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#ff453a" stop-opacity="0.26"/>
+                <stop offset="100%" stop-color="#ff453a" stop-opacity="0.0"/>
+              </linearGradient>
+              <linearGradient id="gradGpu" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#64d2ff" stop-opacity="0.22"/>
+                <stop offset="100%" stop-color="#64d2ff" stop-opacity="0.0"/>
+              </linearGradient>
+            </defs>
+            <g stroke="rgba(255,255,255,0.06)" stroke-width="1">
+              <line x1="0" y1="22" x2="600" y2="22" stroke-dasharray="4 4"/>
+              <line x1="0" y1="71" x2="600" y2="71" stroke-dasharray="4 4"/>
+              <line x1="0" y1="120" x2="600" y2="120" stroke-dasharray="4 4"/>
+              <line x1="0" y1="169" x2="600" y2="169" stroke-dasharray="4 4"/>
+              <line x1="0" y1="218" x2="600" y2="218"/>
+            </g>
+            <g fill="#636366" font-size="10" font-family="Inter, sans-serif">
+              <text x="4" y="18">100</text>
+              <text x="4" y="67">75</text>
+              <text x="4" y="116">50</text>
+              <text x="4" y="165">25</text>
+            </g>
+            <path id="area-cpu" fill="url(#gradCpu)" d="" />
+            <path id="area-gpu" fill="url(#gradGpu)" d="" />
+            <path id="line-load" fill="none" stroke="#30d158" stroke-width="1.8" stroke-opacity="0.75" d="" />
+            <path id="line-gpu" fill="none" stroke="#64d2ff" stroke-width="2.2" d="" />
+            <path id="line-cpu" fill="none" stroke="#ff453a" stroke-width="2.4" d="" />
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Disks &amp; Partitions</span>
+          <span class="badge num" id="disk-count">0 mounted</span>
+        </div>
+        <div class="disk-list" id="disk-list"></div>
+      </div>
+
+      <!-- Battery or Desktop System Info -->
+      <div class="card" id="card-power">
+        <div class="card-head">
+          <span class="card-title" id="power-card-title">Battery &amp; Power</span>
+          <span class="badge green" id="bat-status-badge">--</span>
+        </div>
+        <div id="bat-content">
+          <div class="hero-row">
+            <span class="hero-val num" id="bat-pct">--%</span>
+            <span class="hero-sub" id="bat-ac">AC --</span>
+          </div>
+          <div class="bar-track thin"><div class="bar-fill" id="bat-bar" style="width:0%"></div></div>
+          <div class="kv-grid">
+            <div class="kv-box">
+              <div class="kv-label">Battery Health</div>
+              <div class="kv-val num" id="bat-health">--</div>
+            </div>
+            <div class="kv-box">
+              <div class="kv-label">Cycle Count</div>
+              <div class="kv-val num" id="bat-cycles">--</div>
+            </div>
+          </div>
+        </div>
+        <div id="desktop-content" style="display:none;">
+          <div class="kv-grid" style="margin-top:0;">
+            <div class="kv-box">
+              <div class="kv-label">Host</div>
+              <div class="kv-val truncate" id="desk-host">—</div>
+            </div>
+            <div class="kv-box">
+              <div class="kv-label">Processes</div>
+              <div class="kv-val num" id="desk-procs">—</div>
+            </div>
+            <div class="kv-box">
+              <div class="kv-label">Threads</div>
+              <div class="kv-val num" id="desk-cores">—</div>
+            </div>
+            <div class="kv-box">
+              <div class="kv-label">Kernel</div>
+              <div class="kv-val num truncate" id="desk-kernel">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Network Activity</span>
+          <span class="badge blue" id="net-iface">—</span>
+        </div>
+        <div class="net-row">
+          <div class="net-stat">
+            <div class="label">Download</div>
+            <div class="val num" style="color:var(--green)" id="net-rx">0 KB/s</div>
+          </div>
+          <div class="net-stat">
+            <div class="label">Upload</div>
+            <div class="val num" style="color:var(--cyan)" id="net-tx">0 KB/s</div>
+          </div>
+        </div>
+        <div class="metric-foot">
+          <span class="num" id="net-rx-tot">Total ↓ --</span>
+          <span class="num" id="net-tx-tot">Total ↑ --</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TASK MANAGER -->
+  <section class="view" id="view-processes">
+    <div class="card proc-card">
+      <div class="proc-toolbar">
+        <div>
+          <div class="card-title" style="font-size:15px; color:var(--text);">Task Manager</div>
+          <div style="font-size:12px; color:var(--text-3); margin-top:2px;" id="proc-subtitle">Live running processes</div>
+        </div>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <input class="search-input" id="proc-search" type="text" placeholder="Search by process name or PID…" />
+          <div class="segmented" id="proc-sort">
+            <button class="active" data-sort="cpu">CPU</button>
+            <button data-sort="mem">Memory</button>
+            <button data-sort="name">Name</button>
+          </div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="proc-table">
+          <thead>
+            <tr>
+              <th>PID</th>
+              <th>Process</th>
+              <th>User</th>
+              <th>State</th>
+              <th class="right">CPU %</th>
+              <th class="right">Memory</th>
+              <th class="right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="proc-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const MAX_POINTS = 60;
+const histCpu = [];
+const histGpu = [];
+const histLoad = [];
+
+let linkFans = false;
+let lastTouched = 0;
+let debounceTimer = null;
+let lastData = null;
+let procSort = "cpu";
+let warnedLowDisk = false;
+let warnedHighTemp = false;
+let offlineErrors = 0;
+let pendingKill = null;
+
+const $ = (id) => document.getElementById(id);
+
+function fmtBytes(b) {
+  if (!b || b <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0, v = b;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return (v >= 100 ? v.toFixed(0) : v.toFixed(1)) + " " + units[i];
+}
+
+function fmtSpeed(bps) {
+  if (bps < 1024) return bps + " B/s";
+  if (bps < 1048576) return (bps / 1024).toFixed(1) + " KB/s";
+  return (bps / 1048576).toFixed(2) + " MB/s";
+}
+
+function fmtUptime(s) {
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+function tempColor(t) {
+  if (t == null) return "var(--text-3)";
+  if (t >= 85) return "var(--red)";
+  if (t >= 70) return "var(--orange)";
+  return "var(--green)";
+}
+
+function usageColor(p) {
+  if (p >= 90) return "var(--red)";
+  if (p >= 75) return "var(--orange)";
+  return "var(--green)";
+}
+
+function showToast(type, title, msg, duration = 4200) {
+  const stack = $("toast-stack");
+  const el = document.createElement("div");
+  el.className = `toast ${type}`;
+  const icon = type === "error" ? "!" : type === "warning" ? "▲" : "✓";
+  el.innerHTML = `
+    <div class="toast-icon">${icon}</div>
+    <div class="toast-body">
+      <div class="toast-title">${title}</div>
+      <div class="toast-msg">${msg}</div>
+    </div>
+    <button class="toast-close" aria-label="Close">&times;</button>
+  `;
+  const remove = () => {
+    el.style.opacity = "0";
+    el.style.transform = "translateX(14px)";
+    el.style.transition = "all 0.2s ease";
+    setTimeout(() => el.remove(), 200);
+  };
+  el.querySelector(".toast-close").onclick = remove;
+  stack.appendChild(el);
+  if (duration > 0) setTimeout(remove, duration);
+}
+
+// Navigation tabs
+document.querySelectorAll(".topbar .segmented button").forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll(".topbar .segmented button").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+    $("view-" + btn.dataset.tab).classList.add("active");
+  };
+});
+
+// Process sort & filter
+document.querySelectorAll("#proc-sort button").forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll("#proc-sort button").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    procSort = btn.dataset.sort;
+    if (lastData) renderProcesses(lastData.processes, lastData.meta.self_pid);
+  };
+});
+$("proc-search").addEventListener("input", () => {
+  if (lastData) renderProcesses(lastData.processes, lastData.meta.self_pid);
+});
+
+// Kill confirmation modal
+function openKillModal(pid, name, force) {
+  pendingKill = { pid, name, force };
+  $("modal-title").textContent = force ? `Force Kill "${name}"?` : `End Task "${name}"?`;
+  $("modal-desc").textContent = force
+    ? `This sends SIGKILL to PID ${pid}. Unsaved work in this process will be lost immediately.`
+    : `This sends SIGTERM to PID ${pid}, asking the process to close gracefully.`;
+  $("modal-confirm").textContent = force ? "Force Kill" : "End Task";
+  $("kill-modal").classList.add("open");
+}
+
+function closeKillModal() {
+  pendingKill = null;
+  $("kill-modal").classList.remove("open");
+}
+
+$("modal-cancel").onclick = closeKillModal;
+$("kill-modal").addEventListener("click", (e) => {
+  if (e.target === $("kill-modal")) closeKillModal();
+});
+
+$("modal-confirm").onclick = async () => {
+  if (!pendingKill) return;
+  const { pid, name, force } = pendingKill;
+  closeKillModal();
+  try {
+    const res = await fetch("/api/process/kill", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pid, force }),
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      showToast("error", "Failed to Terminate Process", data.error || `Could not end PID ${pid}`);
+    } else {
+      showToast("success", force ? "Process Killed" : "Task Ended", `${name} (PID ${pid}) terminated.`, 3000);
+      poll();
+    }
+  } catch (err) {
+    showToast("error", "Connection Error", err.message);
+  }
+};
+
+// Link Fans toggle
+$("sync-toggle").onclick = () => {
+  linkFans = !linkFans;
+  $("sync-switch").classList.toggle("on", linkFans);
+};
+
+function setSliderVisual(which, val) {
+  const v = Math.max(0, Math.min(100, Math.round(val)));
+  $(`${which}-slider`).value = v;
+  $(`${which}-slider-fill`).style.width = `${v}%`;
+  $(`${which}-pct-text`).textContent = `${v}%`;
+}
+
+function scheduleFanApply() {
+  lastTouched = Date.now();
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(async () => {
+    const cpu = Math.max(30, parseInt($("cpu-slider").value, 10));
+    const gpu = Math.max(30, parseInt($("gpu-slider").value, 10));
+    await applyFan(cpu, gpu);
+  }, 350);
+}
+
+$("cpu-slider").addEventListener("input", (e) => {
+  const v = parseInt(e.target.value, 10);
+  setSliderVisual("cpu", v);
+  if (linkFans) setSliderVisual("gpu", v);
+  scheduleFanApply();
+});
+
+$("gpu-slider").addEventListener("input", (e) => {
+  const v = parseInt(e.target.value, 10);
+  setSliderVisual("gpu", v);
+  if (linkFans) setSliderVisual("cpu", v);
+  scheduleFanApply();
+});
+
+async function applyFan(cpu, gpu) {
+  try {
+    const res = await fetch("/api/fan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cpu, gpu }),
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      showToast("error", "Fan Control Error", data.error || "Unable to apply fan speed");
+    } else {
+      const label = cpu === 0 && gpu === 0 ? "Auto mode enabled" : `CPU ${data.cpu}% · GPU ${data.gpu}%`;
+      showToast("success", "Fans Updated", label, 2400);
+    }
+  } catch (err) {
+    showToast("error", "Connection Error", err.message);
+  }
+}
+
+async function applyProfile(profileKey, label) {
+  try {
+    const res = await fetch("/api/profile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ profile: profileKey }),
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      showToast("error", "Profile Switch Error", data.error || "Unable to switch profile");
+    } else {
+      showToast("success", "Power Profile", `Switched to ${label}`, 2400);
+    }
+  } catch (err) {
+    showToast("error", "Connection Error", err.message);
+  }
+}
+
+document.querySelectorAll("#preset-segmented button").forEach((btn) => {
+  btn.onclick = () => {
+    clearTimeout(debounceTimer);
+    const [c, g] = btn.dataset.preset.split(",").map(Number);
+    if (c > 0 || g > 0) {
+      lastTouched = Date.now();
+      setSliderVisual("cpu", c);
+      setSliderVisual("gpu", g);
+    } else {
+      lastTouched = 0;
+    }
+    applyFan(c, g);
+  };
+});
+
+function buildPath(arr, closeArea = false) {
+  if (arr.length < 2) return "";
+  const w = 600, h = 218, padTop = 20;
+  const step = w / (MAX_POINTS - 1);
+  const offset = (MAX_POINTS - arr.length) * step;
+  const pts = arr.map((v, i) => {
+    const x = offset + i * step;
+    const clamped = Math.max(0, Math.min(100, v));
+    const y = h - (clamped / 100) * (h - padTop);
+    return [x, y];
+  });
+  let d = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1];
+    const [x1, y1] = pts[i];
+    const cx = ((x0 + x1) / 2).toFixed(1);
+    d += ` C ${cx} ${y0.toFixed(1)}, ${cx} ${y1.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+  }
+  if (closeArea) {
+    d += ` L ${pts[pts.length - 1][0].toFixed(1)} ${h} L ${pts[0][0].toFixed(1)} ${h} Z`;
+  }
+  return d;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function renderProcesses(procs, selfPid) {
+  const q = $("proc-search").value.trim().toLowerCase();
+  let list = (procs || []).filter((p) => !q || p.name.toLowerCase().includes(q) || String(p.pid).includes(q));
+  list.sort((a, b) => {
+    if (procSort === "cpu") return b.cpu_pct - a.cpu_pct;
+    if (procSort === "mem") return b.mem_mb - a.mem_mb;
+    return a.name.localeCompare(b.name);
+  });
+
+  $("proc-tbody").innerHTML = list.map((p) => {
+    const protectedProc = p.pid <= 1 || p.pid === selfPid;
+    const safeName = escapeHtml(p.name);
+    const memStr = p.mem_mb >= 1024 ? `${(p.mem_mb / 1024).toFixed(2)} GB` : `${p.mem_mb.toFixed(0)} MB`;
+    return `
+      <tr>
+        <td class="num" style="color:var(--text-3)">${p.pid}</td>
+        <td style="font-weight:500">${safeName}</td>
+        <td style="color:var(--text-2)">${escapeHtml(p.user)}</td>
+        <td class="num" style="color:var(--text-3)">${escapeHtml(p.state)}</td>
+        <td class="right num" style="color:${p.cpu_pct > 40 ? "var(--orange)" : "var(--text)"}">${p.cpu_pct.toFixed(1)}%</td>
+        <td class="right num" style="color:var(--text-2)">${memStr}</td>
+        <td class="right">
+          <button class="btn-action" ${protectedProc ? "disabled" : ""} onclick="openKillModal(${p.pid}, '${safeName.replace(/'/g, "\\'")}', false)">End Task</button>
+          <button class="btn-action danger" ${protectedProc ? "disabled" : ""} onclick="openKillModal(${p.pid}, '${safeName.replace(/'/g, "\\'")}', true)">Force Kill</button>
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function render(d) {
+  lastData = d;
+
+  $("sys-meta").textContent = `${d.meta.distro} · Kernel ${d.meta.kernel.split("-")[0]} · Up ${fmtUptime(d.meta.uptime_secs)}`;
+  $("tab-proc-btn").textContent = `Task Manager (${d.total_processes})`;
+  $("proc-subtitle").textContent = `${d.total_processes} total processes · showing top active tasks`;
+
+  // CPU
+  $("cpu-temp").textContent = d.cpu.temp_c != null ? `${d.cpu.temp_c}°` : "--°";
+  $("cpu-temp").style.color = d.cpu.temp_c >= 85 ? "var(--red)" : "var(--text)";
+  $("cpu-badge").textContent = `${d.cpu.usage_pct.toFixed(0)}%`;
+  $("cpu-freq").textContent = d.cpu.freq_ghz > 0 ? `${d.cpu.freq_ghz.toFixed(2)} GHz` : `${d.cpu.cores} threads`;
+  $("cpu-bar").style.width = `${Math.min(100, d.cpu.usage_pct)}%`;
+  $("cpu-bar").style.backgroundColor = tempColor(d.cpu.temp_c);
+  $("cpu-model").textContent = d.cpu.model.replace(/\(R\)|\(TM\)|CPU|Processor/g, "").trim();
+  $("cpu-load").textContent = `Load ${d.cpu.load_1m.toFixed(2)}`;
+
+  // GPU
+  $("gpu-temp").textContent = d.gpu.temp_c != null ? `${d.gpu.temp_c}°` : "--°";
+  $("gpu-badge").textContent = d.gpu.util_pct != null ? `${d.gpu.util_pct}%` : d.gpu.vendor || "GPU";
+  $("gpu-power").textContent = d.gpu.power_w != null ? `${d.gpu.power_w.toFixed(1)} W` : (d.gpu.clock_mhz ? `${d.gpu.clock_mhz} MHz` : "—");
+  $("gpu-bar").style.width = `${d.gpu.util_pct ?? 0}%`;
+  $("gpu-bar").style.backgroundColor = tempColor(d.gpu.temp_c);
+  $("gpu-name").textContent = d.gpu.name || "System Graphics";
+  if (d.gpu.vram_used_mb != null && d.gpu.vram_total_mb != null) {
+    $("gpu-vram").textContent = `${(d.gpu.vram_used_mb / 1024).toFixed(1)} / ${(d.gpu.vram_total_mb / 1024).toFixed(1)} GB VRAM`;
+  } else {
+    $("gpu-vram").textContent = d.gpu.vendor || "Active";
+  }
+
+  // Memory
+  $("mem-used").textContent = fmtBytes(d.memory.used_bytes);
+  $("mem-total").textContent = `of ${fmtBytes(d.memory.total_bytes)}`;
+  $("mem-badge").textContent = `${d.memory.used_pct.toFixed(0)}%`;
+  $("mem-bar").style.width = `${d.memory.used_pct}%`;
+  $("mem-bar").style.backgroundColor = usageColor(d.memory.used_pct);
+  $("mem-avail").textContent = `${fmtBytes(d.memory.avail_bytes)} free`;
+  $("mem-swap").textContent = d.memory.swap_total_bytes > 0 ? `Swap ${fmtBytes(d.memory.swap_used_bytes)}` : "No Swap";
+
+  // Primary Storage
+  const rootDisk = d.disks.find((x) => x.mount === "/") || d.disks[0];
+  $("nvme-badge").textContent = d.nvme_temp_c != null ? `SSD ${d.nvme_temp_c}°` : "Storage";
+  if (rootDisk) {
+    const col = usageColor(rootDisk.used_pct);
+    $("disk-free").textContent = fmtBytes(rootDisk.avail_bytes);
+    $("disk-free").style.color = col;
+    $("disk-bar").style.width = `${rootDisk.used_pct}%`;
+    $("disk-bar").style.backgroundColor = col;
+    $("disk-summary").textContent = `${fmtBytes(rootDisk.used_bytes)} / ${fmtBytes(rootDisk.total_bytes)}`;
+    $("disk-pct").textContent = `${rootDisk.used_pct.toFixed(0)}%`;
+
+    if (!warnedLowDisk && rootDisk.used_pct >= 90) {
+      warnedLowDisk = true;
+      showToast("warning", "Low Disk Space", `Only ${fmtBytes(rootDisk.avail_bytes)} available on / (${rootDisk.used_pct.toFixed(0)}% used).`, 7000);
+    }
+  }
+
+  if (!warnedHighTemp && ((d.cpu.temp_c && d.cpu.temp_c >= 92) || (d.gpu.temp_c && d.gpu.temp_c >= 88))) {
+    warnedHighTemp = true;
+    showToast("warning", "High Temperature Alert", `CPU ${d.cpu.temp_c ?? "--"}°C · GPU ${d.gpu.temp_c ?? "--"}°C.`, 7000);
+  }
+
+  // Fans & Universal fallback
+  $("cpu-rpm-text").textContent = d.fans.sensor_available ? `${d.fans.cpu_rpm.toLocaleString()} RPM` : "N/A";
+  $("gpu-rpm-text").textContent = d.fans.sensor_available ? `${d.fans.gpu_rpm.toLocaleString()} RPM` : "N/A";
+
+  const manualSupported = d.fans.manual_supported;
+  $("cpu-slider-wrap").classList.toggle("disabled", !manualSupported);
+  $("gpu-slider-wrap").classList.toggle("disabled", !manualSupported);
+  $("sync-toggle").style.display = manualSupported ? "inline-flex" : "none";
+  $("preset-wrap").style.display = manualSupported ? "block" : "none";
+  $("fan-generic-note").style.display = manualSupported ? "none" : "block";
+
+  if (!manualSupported) {
+    $("pill-fan-text").textContent = d.fans.sensor_available ? `${d.fans.cpu_rpm} RPM` : "System Auto";
+    $("pill-fan-dot").className = "dot green";
+  } else if (d.fans.manual) {
+    $("pill-fan-text").textContent = `Manual ${d.fans.manual[0]}% / ${d.fans.manual[1]}%`;
+    $("pill-fan-dot").className = "dot red";
+  } else {
+    $("pill-fan-text").textContent = "Auto";
+    $("pill-fan-dot").className = "dot green";
+  }
+
+  if (Date.now() - lastTouched > 3000) {
+    const cPct = d.fans.manual ? d.fans.manual[0] : Math.min(100, Math.round((d.fans.cpu_rpm * 100) / d.fans.cpu_max_rpm));
+    const gPct = d.fans.manual ? d.fans.manual[1] : Math.min(100, Math.round((d.fans.gpu_rpm * 100) / d.fans.gpu_max_rpm));
+    setSliderVisual("cpu", cPct);
+    setSliderVisual("gpu", gPct);
+  }
+
+  document.querySelectorAll("#preset-segmented button").forEach((btn) => {
+    const [c, g] = btn.dataset.preset.split(",").map(Number);
+    const active = (c === 0 && g === 0 && !d.fans.manual) ||
+      (d.fans.manual && d.fans.manual[0] === c && d.fans.manual[1] === g);
+    btn.classList.toggle("active", !!active);
+  });
+
+  // Power Profiles
+  const profBox = $("profile-segmented");
+  $("profile-section").style.display = d.available_profiles.length ? "block" : "none";
+  if (profBox.childElementCount !== d.available_profiles.length) {
+    profBox.innerHTML = "";
+    d.available_profiles.forEach((p) => {
+      const btn = document.createElement("button");
+      btn.textContent = p.label;
+      btn.dataset.key = p.key;
+      btn.onclick = () => {
+        if (btn.classList.contains("active")) return;
+        applyProfile(p.key, p.label);
+      };
+      profBox.appendChild(btn);
+    });
+  }
+  profBox.querySelectorAll("button").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.key === d.active_profile);
+  });
+
+  // Telemetry Chart
+  histCpu.push(d.cpu.temp_c ?? 0);
+  histGpu.push(d.gpu.temp_c ?? 0);
+  histLoad.push(d.cpu.usage_pct ?? 0);
+  if (histCpu.length > MAX_POINTS) histCpu.shift();
+  if (histGpu.length > MAX_POINTS) histGpu.shift();
+  if (histLoad.length > MAX_POINTS) histLoad.shift();
+
+  $("line-cpu").setAttribute("d", buildPath(histCpu));
+  $("area-cpu").setAttribute("d", buildPath(histCpu, true));
+  $("line-gpu").setAttribute("d", buildPath(histGpu));
+  $("area-gpu").setAttribute("d", buildPath(histGpu, true));
+  $("line-load").setAttribute("d", buildPath(histLoad));
+
+  // Disks
+  $("disk-count").textContent = `${d.disks.length} mounted`;
+  $("disk-list").innerHTML = d.disks.slice(0, 4).map((disk) => {
+    const col = usageColor(disk.used_pct);
+    return `
+      <div>
+        <div class="disk-item-top">
+          <span style="font-weight:600">${escapeHtml(disk.mount)} <span style="color:var(--text-3); font-weight:400">${escapeHtml(disk.device.replace("/dev/", ""))}</span></span>
+          <span class="num" style="color:${col}; font-weight:600">${fmtBytes(disk.avail_bytes)} free</span>
+        </div>
+        <div class="bar-track thin"><div class="bar-fill" style="width:${disk.used_pct}%; background:${col}"></div></div>
+        <div class="disk-item-sub num">
+          <span>${fmtBytes(disk.used_bytes)} of ${fmtBytes(disk.total_bytes)}</span>
+          <span>${disk.used_pct.toFixed(0)}%</span>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  // Battery or Desktop Overview
+  if (d.battery.present) {
+    $("pill-battery").style.display = "inline-flex";
+    $("pill-bat-text").textContent = `${d.battery.capacity_pct}%${d.battery.ac_online ? " · AC" : ""}`;
+    $("pill-bat-dot").className = d.battery.capacity_pct <= 20 ? "dot red" : d.battery.ac_online ? "dot green" : "dot orange";
+
+    $("power-card-title").textContent = "Battery & Power";
+    $("bat-content").style.display = "block";
+    $("desktop-content").style.display = "none";
+    $("bat-pct").textContent = `${d.battery.capacity_pct}%`;
+    $("bat-ac").textContent = d.battery.ac_online ? "AC Connected" : "On Battery";
+    $("bat-status-badge").textContent = d.battery.status || "Active";
+    $("bat-bar").style.width = `${d.battery.capacity_pct}%`;
+    $("bat-bar").style.backgroundColor = d.battery.capacity_pct <= 20 ? "var(--red)" : "var(--green)";
+    $("bat-health").textContent = d.battery.health_pct != null ? `${d.battery.health_pct}%` : "Good";
+    $("bat-cycles").textContent = d.battery.cycle_count != null ? `${d.battery.cycle_count}` : "—";
+  } else {
+    $("pill-battery").style.display = "none";
+    $("power-card-title").textContent = "System Overview";
+    $("bat-status-badge").textContent = "Desktop";
+    $("bat-content").style.display = "none";
+    $("desktop-content").style.display = "block";
+    $("desk-host").textContent = d.meta.hostname || "Linux";
+    $("desk-procs").textContent = String(d.total_processes);
+    $("desk-cores").textContent = String(d.cpu.cores);
+    $("desk-kernel").textContent = d.meta.kernel.split("-")[0];
+  }
+
+  // Network
+  $("net-iface").textContent = d.network.interface || "—";
+  $("net-rx").textContent = fmtSpeed(d.network.rx_bps);
+  $("net-tx").textContent = fmtSpeed(d.network.tx_bps);
+  $("net-rx-tot").textContent = `Total ↓ ${fmtBytes(d.network.rx_total_bytes)}`;
+  $("net-tx-tot").textContent = `Total ↑ ${fmtBytes(d.network.tx_total_bytes)}`;
+
+  renderProcesses(d.processes, d.meta.self_pid);
+}
+
+async function poll() {
+  try {
+    const res = await fetch("/api/telemetry");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    offlineErrors = 0;
+    render(data);
+  } catch (err) {
+    offlineErrors++;
+    if (offlineErrors === 3) {
+      showToast("error", "Telemetry Interrupted", "Unable to reach the local telemetry backend.");
+    }
+  }
+}
+
+poll();
+setInterval(poll, 1000);
+</script>
+</body>
+</html>

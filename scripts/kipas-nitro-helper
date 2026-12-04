@@ -1,0 +1,12 @@
+#!/bin/bash
+# Root helper Kipas Nitro.
+#   kipas-nitro-helper <cpu> <gpu>      -> kecepatan kipas 0-100 (0,0 = Auto)
+#   kipas-nitro-helper profile <nama>   -> platform profile (quiet/balanced/...)
+modprobe linuwu_sense 2>/dev/null
+if [[ $# -eq 2 && $1 == profile ]]; then
+    [[ $2 =~ ^[a-z-]{1,32}$ ]] || exit 2
+    grep -qw -- "$2" /sys/firmware/acpi/platform_profile_choices || exit 3
+    exec tee /sys/firmware/acpi/platform_profile <<< "$2" >/dev/null
+fi
+[[ $# -eq 2 && $1 =~ ^[0-9]{1,3}$ && $2 =~ ^[0-9]{1,3}$ && $1 -le 100 && $2 -le 100 ]] || exit 2
+exec tee /sys/module/linuwu_sense/drivers/platform:acer-wmi/acer-wmi/*/fan_speed <<< "$1,$2" >/dev/null

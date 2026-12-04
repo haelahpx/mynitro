@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=MyNitro
+Comment=Lightweight Linux system monitor, task manager & fan controller
+Exec=/home/haelahpx/.local/bin/mynitro
+Icon=mynitro
+Terminal=false
+Categories=System;Monitor;Utility;HardwareSettings;
+StartupWMClass=local.mynitro.app
+Keywords=System;Monitor;Task;Manager;Fan;Thermal;Storage;Nitro;
