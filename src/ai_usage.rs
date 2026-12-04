@@ -224,7 +224,12 @@ fn fetch_claude_oauth(home: &Path) -> AiToolUsage {
     let status_code: u16 = code_str.trim().parse().unwrap_or(0);
 
     if status_code == 401 || status_code == 403 {
-        usage.status_label = "Session Expired".to_string();
+        usage.status_label = if sub_type.is_empty() {
+            "Session Expired".to_string()
+        } else {
+            format!("{} · token expired, open Claude Code to refresh", sub_type.to_uppercase())
+        };
+        usage.plan = sub_type;
         return usage;
     }
     if status_code != 200 {
