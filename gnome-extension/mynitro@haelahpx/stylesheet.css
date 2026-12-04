@@ -1,5 +1,10 @@
 .mynitro-bar-box {
   spacing: 6px;
+  padding: 0 6px;
+}
+
+.mynitro-stage {
+  min-height: 20px;
 }
 
 .mynitro-bar-label {
@@ -10,8 +15,6 @@
 .mynitro-bar-lyric {
   font-weight: 600;
   font-size: 13px;
-  max-width: 480px;
-  padding: 0 6px;
 }
 
 .mynitro-pop-box {
