@@ -72,6 +72,7 @@ pub struct FanInfo {
     pub manual: Option<[u8; 2]>,
     pub manual_supported: bool,
     pub sensor_available: bool,
+    pub gpu_sensor_available: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -216,7 +217,7 @@ impl TelemetryCollector {
         let cpu_temp = read_cpu_temp();
         let cpu_freq = read_cpu_freq_ghz();
         let load_1m = read_load_1m();
-        let (rpm, sensor_available) = read_fan_rpm();
+        let (rpm, sensor_available, gpu_sensor_available) = read_fan_rpm();
         let fan_setting = if self.manual_fan_supported {
             read_fan_setting()
         } else {
@@ -269,6 +270,7 @@ impl TelemetryCollector {
                 manual: fan_setting.map(|(c, g)| [c, g]),
                 manual_supported: self.manual_fan_supported,
                 sensor_available,
+                gpu_sensor_available,
             },
             active_profile,
             available_profiles: self.cached_profiles.clone(),
@@ -432,11 +434,12 @@ fn is_linuwu_sense_present() -> bool {
 }
 
 /// Reads fan RPM from Acer WMI hwmon first, then falls back to any generic hwmon fan sensor.
-pub fn read_fan_rpm() -> ([u32; 2], bool) {
+/// Returns `([cpu_rpm, gpu_rpm], sensor_available, gpu_sensor_available)`.
+pub fn read_fan_rpm() -> ([u32; 2], bool, bool) {
     let Ok(entries) = fs::read_dir("/sys/class/hwmon") else {
-        return ([0, 0], false);
+        return ([0, 0], false, false);
     };
-    let mut fallback: Option<[u32; 2]> = None;
+    let mut fallback: Option<([u32; 2], bool)> = None;
 
     for entry in entries.flatten() {
         let dir = entry.path();
@@ -444,20 +447,22 @@ pub fn read_fan_rpm() -> ([u32; 2], bool) {
         let f1_path = dir.join("fan1_input");
         let f2_path = dir.join("fan2_input");
         if name.contains("acer") {
+            let has_f2 = f2_path.exists();
             let f1 = read_trimmed(f1_path).parse().unwrap_or(0);
             let f2 = read_trimmed(f2_path).parse().unwrap_or(0);
-            return ([f1, f2], true);
+            return ([f1, f2], true, has_f2);
         }
         if fallback.is_none() && (f1_path.exists() || f2_path.exists()) {
+            let has_f2 = f2_path.exists();
             let f1 = read_trimmed(f1_path).parse().unwrap_or(0);
             let f2 = read_trimmed(f2_path).parse().unwrap_or(0);
-            fallback = Some([f1, f2]);
+            fallback = Some(([f1, f2], has_f2));
         }
     }
 
     match fallback {
-        Some(rpm) => (rpm, true),
-        None => ([0, 0], false),
+        Some((rpm, has_f2)) => (rpm, true, has_f2),
+        None => ([0, 0], false, false),
     }
 }
 
@@ -629,11 +634,64 @@ fn read_acpi_profile_choices() -> Vec<ProfileOption> {
         .collect()
 }
 
+const PPD_DBUS_ENDPOINTS: &[(&str, &str)] = &[
+    (
+        "org.freedesktop.UPower.PowerProfiles",
+        "/org/freedesktop/UPower/PowerProfiles",
+    ),
+    ("net.hadess.PowerProfiles", "/net/hadess/PowerProfiles"),
+];
+
+fn read_dbus_ppd_profile() -> Option<String> {
+    for &(dest, obj) in PPD_DBUS_ENDPOINTS {
+        if let Ok(out) = Command::new("busctl")
+            .args(["get-property", dest, obj, dest, "ActiveProfile"])
+            .output()
+        {
+            if out.status.success() {
+                let raw = String::from_utf8_lossy(&out.stdout);
+                if let Some(val) = raw.trim().strip_prefix("s ") {
+                    let profile = val.trim_matches('"').to_string();
+                    if !profile.is_empty() {
+                        return Some(profile);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn set_dbus_ppd_profile(ppd: &str) -> Result<(), String> {
+    let mut last_err = String::new();
+    for &(dest, obj) in PPD_DBUS_ENDPOINTS {
+        match Command::new("busctl")
+            .args(["set-property", dest, obj, dest, "ActiveProfile", "s", ppd])
+            .output()
+        {
+            Ok(o) if o.status.success() => return Ok(()),
+            Ok(o) => {
+                let err = String::from_utf8_lossy(&o.stderr).trim().to_string();
+                if !err.is_empty() {
+                    last_err = err;
+                }
+            }
+            Err(e) => last_err = format!("busctl unavailable: {e}"),
+        }
+    }
+    Err(if last_err.is_empty() {
+        "Failed to switch power profile via D-Bus PowerProfiles.".to_string()
+    } else {
+        last_err
+    })
+}
+
 fn has_powerprofilesctl() -> bool {
     Command::new("powerprofilesctl")
         .arg("get")
         .output()
         .is_ok_and(|o| o.status.success())
+        || read_dbus_ppd_profile().is_some()
 }
 
 fn read_ppd_profile() -> String {
@@ -643,6 +701,8 @@ fn read_ppd_profile() -> String {
         .ok()
         .filter(|o| o.status.success())
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(read_dbus_ppd_profile)
         .unwrap_or_default()
 }
 
@@ -1024,6 +1084,9 @@ pub fn set_profile(name: &str) -> Result<(), String> {
     match ppd_res {
         Ok(o) if o.status.success() => Ok(()),
         Ok(o) => {
+            if set_dbus_ppd_profile(ppd).is_ok() {
+                return Ok(());
+            }
             let err = String::from_utf8_lossy(&o.stderr).trim().to_string();
             Err(if err.is_empty() {
                 "Failed to switch power profile via powerprofilesctl.".to_string()
@@ -1031,6 +1094,7 @@ pub fn set_profile(name: &str) -> Result<(), String> {
                 err
             })
         }
-        Err(e) => Err(format!("powerprofilesctl unavailable: {e}")),
+        Err(e) => set_dbus_ppd_profile(ppd)
+            .map_err(|dbus_err| format!("powerprofilesctl unavailable ({e}); {dbus_err}")),
     }
 }

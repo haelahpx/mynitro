@@ -1539,7 +1539,7 @@
             </div>
           </div>
 
-          <div class="slider-block">
+          <div class="slider-block" id="gpu-fan-block">
             <div class="slider-label-row">
               <span>GPU Fan <span class="rpm num" id="gpu-rpm-text">0 RPM</span></span>
               <strong class="num" id="gpu-pct-text">0%</strong>
@@ -3361,6 +3361,7 @@ function render(d) {
   $("gpu-rpm-text").textContent = d.fans.sensor_available ? `${d.fans.gpu_rpm.toLocaleString()} RPM` : "N/A";
 
   const manualSupported = d.fans.manual_supported;
+  $("gpu-fan-block").style.display = (manualSupported || d.fans.gpu_sensor_available) ? "block" : "none";
   $("cpu-slider-wrap").classList.toggle("disabled", !manualSupported);
   $("gpu-slider-wrap").classList.toggle("disabled", !manualSupported);
   $("sync-toggle").style.display = manualSupported ? "inline-flex" : "none";
