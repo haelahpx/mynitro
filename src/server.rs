@@ -82,6 +82,11 @@ struct DockerLogsRequest {
     tail: u32,
 }
 
+#[derive(Deserialize)]
+struct OpenUrlRequest {
+    url: String,
+}
+
 fn default_log_tail() -> u32 {
     200
 }
@@ -503,6 +508,29 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<AppShared>>) {
                     serde_json::json!({ "ok": true, "output": output, "docker": snap }).to_string()
                 }
                 Err(e) => serde_json::json!({ "ok": false, "error": e }).to_string(),
+            };
+            respond(&mut stream, "200 OK", "application/json", res.as_bytes());
+        }
+        ("POST", "/api/open-url") => {
+            let res = match serde_json::from_str::<OpenUrlRequest>(&body) {
+                Ok(req) => {
+                    let u = req.url.trim();
+                    let valid = (u.starts_with("http://localhost:")
+                        || u.starts_with("https://localhost:")
+                        || u.starts_with("http://127.0.0.1:")
+                        || u.starts_with("https://127.0.0.1:"))
+                        && u.len() <= 128
+                        && !u.chars().any(|c| c.is_whitespace() || c.is_control());
+                    if !valid {
+                        serde_json::json!({ "ok": false, "error": "Invalid local URL" }).to_string()
+                    } else {
+                        match Command::new("xdg-open").arg(u).spawn() {
+                            Ok(_) => serde_json::json!({ "ok": true, "url": u }).to_string(),
+                            Err(e) => serde_json::json!({ "ok": false, "error": format!("Failed to open browser: {e}") }).to_string(),
+                        }
+                    }
+                }
+                Err(e) => serde_json::json!({ "ok": false, "error": format!("Invalid request: {e}") }).to_string(),
             };
             respond(&mut stream, "200 OK", "application/json", res.as_bytes());
         }

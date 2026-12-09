@@ -1142,19 +1142,46 @@
     min-width: 0;
   }
 
+  .dk-ports-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    align-items: center;
+  }
+
   .dk-port-pill {
-    display: inline-block;
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 11px;
     color: var(--cyan);
     background: rgba(100, 210, 255, 0.09);
-    border: 1px solid rgba(100, 210, 255, 0.18);
+    border: 1px solid rgba(100, 210, 255, 0.2);
     padding: 2px 7px;
     border-radius: 6px;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
+    cursor: pointer;
+    transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.1s ease;
+  }
+
+  .dk-port-pill svg { width: 10px; height: 10px; opacity: 0.8; flex-shrink: 0; }
+  .dk-port-pill:hover {
+    background: rgba(100, 210, 255, 0.2);
+    border-color: rgba(100, 210, 255, 0.5);
+    color: #ffffff;
+  }
+  .dk-port-pill:active { transform: scale(0.95); }
+  .dk-port-pill.db {
+    color: var(--text-2);
+    background: rgba(255, 255, 255, 0.045);
+    border-color: var(--border);
+  }
+  .dk-port-pill.db:hover {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.1);
+    border-color: var(--border-strong);
   }
 
   .dk-stats {
@@ -2376,6 +2403,7 @@ const DK_ICONS = {
   logs: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
   down: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>`,
   trash: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`,
+  ext: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>`,
   spin: `<svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`,
 };
 
@@ -2396,17 +2424,43 @@ function toggleExpandAllDocker() {
   if (lastData && lastData.docker) renderDocker(lastData.docker);
 }
 
-function fmtShortPorts(raw) {
-  if (!raw) return "";
-  const mapped = [];
+const DB_CONTAINER_PORTS = new Set([3306, 33060, 5432, 6379, 27017, 1433, 5672, 9092, 11211]);
+
+function parseMappedPorts(raw) {
+  if (!raw) return [];
+  const seen = new Set();
+  const out = [];
   for (const part of raw.split(",")) {
     const m = part.match(/:(\d+)->(\d+)/);
     if (m) {
-      const s = m[1] === m[2] ? `:${m[1]}` : `:${m[1]}→${m[2]}`;
-      if (!mapped.includes(s)) mapped.push(s);
+      const hostPort = Number(m[1]);
+      const contPort = Number(m[2]);
+      if (seen.has(hostPort)) continue;
+      seen.add(hostPort);
+      const isHttps = hostPort === 443 || hostPort === 8443 || contPort === 443;
+      const isDb = DB_CONTAINER_PORTS.has(contPort);
+      const url = `${isHttps ? "https" : "http"}://localhost:${hostPort}`;
+      const label = hostPort === contPort ? `:${hostPort}` : `:${hostPort}→${contPort}`;
+      out.push({ hostPort, contPort, url, label, isDb });
     }
   }
-  return mapped.join(" ");
+  return out;
+}
+
+async function openLocalUrl(url) {
+  try {
+    const res = await fetch("/api/open-url", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      showToast("error", "Open URL Failed", data.error || "Could not open browser");
+    }
+  } catch (err) {
+    showToast("error", "Open URL Error", err.message);
+  }
 }
 
 function shortPath(p) {
@@ -2616,8 +2670,14 @@ function renderDocker(dk) {
       else if (c.health === "unhealthy") healthChip = `<span class="badge red" style="font-size:10px; padding:1px 6px;">unhealthy</span>`;
       else if (c.health === "starting") healthChip = `<span class="badge orange" style="font-size:10px; padding:1px 6px;">starting</span>`;
 
-      const shortPorts = fmtShortPorts(c.ports);
-      const portHtml = shortPorts ? `<span class="dk-port-pill" title="${escapeHtml(c.ports)}">${escapeHtml(shortPorts)}</span>` : "";
+      const mappedPorts = isRunning ? parseMappedPorts(c.ports) : [];
+      const portHtml = mappedPorts.length > 0
+        ? `<div class="dk-ports-wrap">${mappedPorts.map((p) => {
+            const cls = p.isDb ? "dk-port-pill db" : "dk-port-pill";
+            const tip = p.isDb ? `${p.url} (click to open in browser)` : `Open ${p.url} in browser`;
+            return `<button class="${cls}" onclick="openLocalUrl('${p.url}')" title="${escapeHtml(tip)}"><span>${escapeHtml(p.label)}</span>${p.isDb ? "" : DK_ICONS.ext}</button>`;
+          }).join("")}</div>`
+        : "";
       const memShort = isRunning && c.mem_usage ? c.mem_usage.split("/")[0].trim() : "";
       const statHtml = isRunning ? `${c.cpu_pct.toFixed(1)}% · ${escapeHtml(memShort)}` : "";
 
