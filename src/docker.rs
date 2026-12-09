@@ -398,7 +398,12 @@ pub fn collect_docker_snapshot() -> DockerSnapshot {
     snap
 }
 
-fn build_compose_command(project: &str, working_dir: &str, config_files: &str) -> Result<Command, String> {
+fn build_compose_command(
+    project: &str,
+    working_dir: &str,
+    config_files: &str,
+    require_files: bool,
+) -> Result<Command, String> {
     if !is_valid_id_or_name(project) {
         return Err("Invalid compose project name".to_string());
     }
@@ -417,7 +422,7 @@ fn build_compose_command(project: &str, working_dir: &str, config_files: &str) -
 
     if !working_dir.is_empty() && Path::new(working_dir).is_dir() {
         cmd.current_dir(working_dir);
-    } else if !added_file {
+    } else if require_files && !added_file {
         return Err("Compose working directory or config file not found on disk".to_string());
     }
 
@@ -447,7 +452,7 @@ pub fn container_action(
         if !is_valid_id_or_name(svc) {
             return Err("Invalid compose service name".to_string());
         }
-        let mut cmd = build_compose_command(proj, wdir, cfiles)?;
+        let mut cmd = build_compose_command(proj, wdir, cfiles, true)?;
         cmd.args(["up", "-d", "--build", "--force-recreate", svc]);
         let out = cmd
             .output()
@@ -496,7 +501,8 @@ pub fn compose_action(
     config_files: &str,
     action: &str,
 ) -> Result<String, String> {
-    let mut cmd = build_compose_command(project, working_dir, config_files)?;
+    let require_files = matches!(action, "up" | "start" | "rebuild" | "pull");
+    let mut cmd = build_compose_command(project, working_dir, config_files, require_files)?;
     match action {
         "up" | "start" => {
             cmd.args(["up", "-d"]);
