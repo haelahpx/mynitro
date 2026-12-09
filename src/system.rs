@@ -126,6 +126,15 @@ pub struct ProcessItem {
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
+pub struct ListeningPort {
+    pub port: u16,
+    pub address: String,
+    pub pid: Option<u32>,
+    pub process: String,
+    pub cmdline: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct SystemMeta {
     pub hostname: String,
     pub distro: String,
@@ -149,6 +158,7 @@ pub struct TelemetrySnapshot {
     pub network: NetworkInfo,
     pub processes: Vec<ProcessItem>,
     pub total_processes: usize,
+    pub listening_ports: Vec<ListeningPort>,
 }
 
 pub struct TelemetryCollector {
@@ -166,6 +176,7 @@ pub struct TelemetryCollector {
     cached_battery: BatteryInfo,
     cached_processes: Vec<ProcessItem>,
     cached_total_procs: usize,
+    cached_ports: Vec<ListeningPort>,
 }
 
 impl TelemetryCollector {
@@ -196,6 +207,7 @@ impl TelemetryCollector {
             cached_battery: BatteryInfo::default(),
             cached_processes: Vec::new(),
             cached_total_procs: 0,
+            cached_ports: Vec::new(),
         }
     }
 
@@ -231,6 +243,9 @@ impl TelemetryCollector {
         if self.tick % 3 == 0 {
             self.cached_disks = read_all_disks();
             self.cached_battery = read_battery();
+            if include_processes {
+                self.cached_ports = read_listening_ports();
+            }
         }
 
         self.tick = self.tick.wrapping_add(1);
@@ -264,6 +279,7 @@ impl TelemetryCollector {
             network,
             processes: self.cached_processes.clone(),
             total_processes: self.cached_total_procs,
+            listening_ports: self.cached_ports.clone(),
         }
     }
 
@@ -851,6 +867,93 @@ fn read_top_processes() -> (Vec<ProcessItem>, usize) {
         })
         .collect();
     (items, total)
+}
+
+fn read_cmdline(pid: u32) -> String {
+    let Ok(bytes) = fs::read(format!("/proc/{pid}/cmdline")) else {
+        return String::new();
+    };
+    let s = bytes
+        .split(|&b| b == 0)
+        .filter(|part| !part.is_empty())
+        .map(|part| String::from_utf8_lossy(part).to_string())
+        .collect::<Vec<_>>()
+        .join(" ");
+    if s.chars().count() > 110 {
+        let mut clipped: String = s.chars().take(109).collect();
+        clipped.push('…');
+        clipped
+    } else {
+        s
+    }
+}
+
+fn read_listening_ports() -> Vec<ListeningPort> {
+    let Ok(out) = Command::new("ss").args(["-tlnpH"]).output() else {
+        return Vec::new();
+    };
+    if !out.status.success() {
+        return Vec::new();
+    }
+    let mut seen: std::collections::HashSet<(u16, Option<u32>)> = std::collections::HashSet::new();
+    let mut ports = Vec::new();
+
+    for line in String::from_utf8_lossy(&out.stdout).lines() {
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        if cols.len() < 4 {
+            continue;
+        }
+        let local = cols[3];
+        let Some((addr_raw, port_str)) = local.rsplit_once(':') else {
+            continue;
+        };
+        let Ok(port) = port_str.parse::<u16>() else {
+            continue;
+        };
+        let address = addr_raw
+            .trim_matches(|c| c == '[' || c == ']')
+            .split('%')
+            .next()
+            .unwrap_or(addr_raw)
+            .to_string();
+
+        let proc_col = if cols.len() >= 6 {
+            cols[5..].join(" ")
+        } else {
+            String::new()
+        };
+
+        let mut process = String::new();
+        let mut pid: Option<u32> = None;
+        if let Some(q1) = proc_col.find("((\"") {
+            let rest = &proc_col[q1 + 3..];
+            if let Some(q2) = rest.find('"') {
+                process = rest[..q2].to_string();
+            }
+        }
+        if let Some(p_idx) = proc_col.find("pid=") {
+            let digits: String = proc_col[p_idx + 4..]
+                .chars()
+                .take_while(|c| c.is_ascii_digit())
+                .collect();
+            pid = digits.parse::<u32>().ok();
+        }
+
+        if !seen.insert((port, pid)) {
+            continue;
+        }
+        let cmdline = pid.map(read_cmdline).unwrap_or_default();
+        ports.push(ListeningPort {
+            port,
+            address,
+            pid,
+            process,
+            cmdline,
+        });
+    }
+
+    ports.sort_by_key(|p| p.port);
+    ports
 }
 
 pub fn kill_process(pid: u32, force: bool) -> Result<(), String> {

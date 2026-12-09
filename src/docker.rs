@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
 use std::process::Command;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct DockerContainer {
@@ -40,6 +41,57 @@ pub struct ComposeStack {
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
+pub struct DockerDiskItem {
+    pub item_type: String,
+    pub total_count: String,
+    pub active: String,
+    pub size: String,
+    pub reclaimable: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct DockerAlert {
+    pub seq: u64,
+    pub id: String,
+    pub name: String,
+    pub kind: String, // "crashed" | "unhealthy"
+    pub message: String,
+    pub ts: u64,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct InspectMount {
+    pub mount_type: String,
+    pub source: String,
+    pub destination: String,
+    pub rw: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct InspectNetwork {
+    pub name: String,
+    pub ip: String,
+    pub gateway: String,
+    pub mac: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct DockerInspectInfo {
+    pub id: String,
+    pub name: String,
+    pub image: String,
+    pub created: String,
+    pub state: String,
+    pub restart_policy: String,
+    pub working_dir: String,
+    pub cmd: String,
+    pub entrypoint: String,
+    pub env: Vec<String>,
+    pub mounts: Vec<InspectMount>,
+    pub networks: Vec<InspectNetwork>,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct DockerSnapshot {
     pub available: bool,
     pub daemon_running: bool,
@@ -53,6 +105,22 @@ pub struct DockerSnapshot {
     pub total_mem_pct: f32,
     pub containers: Vec<DockerContainer>,
     pub stacks: Vec<ComposeStack>,
+    pub disk_usage: Vec<DockerDiskItem>,
+    pub alerts: Vec<DockerAlert>,
+}
+
+#[derive(Deserialize)]
+struct RawDfRow {
+    #[serde(rename = "Type", default)]
+    item_type: String,
+    #[serde(rename = "TotalCount", default)]
+    total_count: String,
+    #[serde(rename = "Active", default)]
+    active: String,
+    #[serde(rename = "Size", default)]
+    size: String,
+    #[serde(rename = "Reclaimable", default)]
+    reclaimable: String,
 }
 
 #[derive(Deserialize)]
@@ -560,21 +628,299 @@ pub fn container_logs(id: &str, tail: u32) -> Result<String, String> {
     Ok(trim_output(&out.stdout, &out.stderr))
 }
 
-pub fn prune_stopped_containers() -> Result<String, String> {
-    let out = Command::new("docker")
-        .args(["container", "prune", "-f"])
+pub fn collect_docker_df() -> Vec<DockerDiskItem> {
+    let Ok(out) = Command::new("docker")
+        .args(["system", "df", "--format", "{{json .}}"])
         .output()
-        .map_err(|e| format!("Failed to prune containers: {e}"))?;
+    else {
+        return Vec::new();
+    };
+    if !out.status.success() {
+        return Vec::new();
+    }
+    let mut items = Vec::new();
+    for line in String::from_utf8_lossy(&out.stdout).lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Ok(row) = serde_json::from_str::<RawDfRow>(line) {
+            items.push(DockerDiskItem {
+                item_type: row.item_type,
+                total_count: row.total_count,
+                active: row.active,
+                size: row.size,
+                reclaimable: row.reclaimable,
+            });
+        }
+    }
+    items
+}
+
+pub fn prune_docker(target: &str) -> Result<String, String> {
+    let args: Vec<&str> = match target {
+        "containers" | "" => vec!["container", "prune", "-f"],
+        "images" => vec!["image", "prune", "-f"],
+        "cache" => vec!["builder", "prune", "-f"],
+        "volumes" => vec!["volume", "prune", "-f"],
+        _ => return Err(format!("Unsupported prune target: {target}")),
+    };
+    let out = Command::new("docker")
+        .args(&args)
+        .output()
+        .map_err(|e| format!("Failed to prune docker {target}: {e}"))?;
     let text = trim_output(&out.stdout, &out.stderr);
     if out.status.success() {
         Ok(text)
     } else {
         Err(if text.is_empty() {
-            "docker container prune failed".to_string()
+            format!("docker prune ({target}) failed")
         } else {
             text
         })
     }
+}
+
+pub fn inspect_container(id: &str) -> Result<DockerInspectInfo, String> {
+    if !is_valid_id_or_name(id) {
+        return Err("Invalid container ID".to_string());
+    }
+    let out = Command::new("docker")
+        .args(["inspect", id])
+        .output()
+        .map_err(|e| format!("Failed to run docker inspect: {e}"))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(if err.is_empty() {
+            "docker inspect failed".to_string()
+        } else {
+            err
+        });
+    }
+    let arr: Vec<serde_json::Value> = serde_json::from_slice(&out.stdout)
+        .map_err(|e| format!("Failed to parse inspect JSON: {e}"))?;
+    let Some(v) = arr.into_iter().next() else {
+        return Err("Container not found".to_string());
+    };
+
+    let str_arr = |val: &serde_json::Value| -> String {
+        val.as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .unwrap_or_default()
+    };
+
+    let env = v["Config"]["Env"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let mounts = v["Mounts"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|m| InspectMount {
+                    mount_type: m["Type"].as_str().unwrap_or("").to_string(),
+                    source: m["Source"].as_str().unwrap_or("").to_string(),
+                    destination: m["Destination"].as_str().unwrap_or("").to_string(),
+                    rw: m["RW"].as_bool().unwrap_or(true),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let mut networks = Vec::new();
+    if let Some(obj) = v["NetworkSettings"]["Networks"].as_object() {
+        for (net_name, nv) in obj {
+            networks.push(InspectNetwork {
+                name: net_name.clone(),
+                ip: nv["IPAddress"].as_str().unwrap_or("").to_string(),
+                gateway: nv["Gateway"].as_str().unwrap_or("").to_string(),
+                mac: nv["MacAddress"].as_str().unwrap_or("").to_string(),
+            });
+        }
+    }
+
+    Ok(DockerInspectInfo {
+        id: short_id(v["Id"].as_str().unwrap_or(id)),
+        name: v["Name"]
+            .as_str()
+            .unwrap_or("")
+            .trim_start_matches('/')
+            .to_string(),
+        image: v["Config"]["Image"].as_str().unwrap_or("").to_string(),
+        created: v["Created"].as_str().unwrap_or("").to_string(),
+        state: v["State"]["Status"].as_str().unwrap_or("").to_string(),
+        restart_policy: v["HostConfig"]["RestartPolicy"]["Name"]
+            .as_str()
+            .unwrap_or("no")
+            .to_string(),
+        working_dir: v["Config"]["WorkingDir"].as_str().unwrap_or("").to_string(),
+        cmd: str_arr(&v["Config"]["Cmd"]),
+        entrypoint: str_arr(&v["Config"]["Entrypoint"]),
+        env,
+        mounts,
+        networks,
+    })
+}
+
+fn find_executable(name: &str) -> bool {
+    Command::new("which")
+        .arg(name)
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+pub fn exec_container_shell(id: &str, name: &str) -> Result<String, String> {
+    if !is_valid_id_or_name(id) {
+        return Err("Invalid container ID".to_string());
+    }
+    let shell_cmd = format!(
+        "docker exec -it {id} bash 2>/dev/null || docker exec -it {id} sh; echo ''; read -p 'Press Enter to close...' _"
+    );
+    let title = format!(
+        "Docker · {}",
+        if name.is_empty() { id } else { name }
+    );
+
+    let xfce_cmd = format!("sh -c '{shell_cmd}'");
+    let candidates: &[(&str, Vec<&str>)] = &[
+        ("ptyxis", vec!["--title", &title, "--", "sh", "-c", &shell_cmd]),
+        ("gnome-terminal", vec!["--title", &title, "--", "sh", "-c", &shell_cmd]),
+        ("kgx", vec!["--title", &title, "-e", "sh", "-c", &shell_cmd]),
+        ("kitty", vec!["--title", &title, "sh", "-c", &shell_cmd]),
+        ("alacritty", vec!["--title", &title, "-e", "sh", "-c", &shell_cmd]),
+        ("wezterm", vec!["start", "--", "sh", "-c", &shell_cmd]),
+        ("ghostty", vec!["-e", "sh", "-c", &shell_cmd]),
+        ("foot", vec!["-T", &title, "sh", "-c", &shell_cmd]),
+        ("konsole", vec!["-e", "sh", "-c", &shell_cmd]),
+        ("xfce4-terminal", vec!["--title", &title, "-e", &xfce_cmd]),
+        ("xterm", vec!["-T", &title, "-e", "sh", "-c", &shell_cmd]),
+    ];
+
+    for (bin, args) in candidates {
+        if find_executable(bin) {
+            Command::new(bin)
+                .args(args)
+                .spawn()
+                .map_err(|e| format!("Failed to launch {bin}: {e}"))?;
+            return Ok((*bin).to_string());
+        }
+    }
+
+    Err("No supported terminal emulator found (ptyxis, gnome-terminal, kitty, alacritty, xterm).".to_string())
+}
+
+pub struct DockerAlertTracker {
+    prev_states: HashMap<String, (String, String)>, // id -> (state, health)
+    suppressed: HashMap<String, Instant>,           // id or project -> suppress until
+    initialized: bool,
+    seq: u64,
+    recent: Vec<DockerAlert>,
+}
+
+impl DockerAlertTracker {
+    pub fn new() -> Self {
+        Self {
+            prev_states: HashMap::new(),
+            suppressed: HashMap::new(),
+            initialized: false,
+            seq: 0,
+            recent: Vec::new(),
+        }
+    }
+
+    pub fn suppress(&mut self, key: &str) {
+        self.suppressed
+            .insert(key.to_string(), Instant::now() + std::time::Duration::from_secs(15));
+    }
+
+    fn is_suppressed(&self, c: &DockerContainer, now: Instant) -> bool {
+        if self.suppressed.get(&c.id).is_some_and(|t| *t > now) {
+            return true;
+        }
+        if !c.compose_project.is_empty()
+            && self
+                .suppressed
+                .get(&c.compose_project)
+                .is_some_and(|t| *t > now)
+        {
+            return true;
+        }
+        false
+    }
+
+    pub fn process(&mut self, containers: &[DockerContainer]) -> Vec<DockerAlert> {
+        let now = Instant::now();
+        self.suppressed.retain(|_, until| *until > now);
+
+        if self.initialized {
+            let ts = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+
+            for c in containers {
+                if let Some((prev_state, prev_health)) = self.prev_states.get(&c.id) {
+                    if !self.is_suppressed(c, now) {
+                        // Crashed / exited unexpectedly
+                        if prev_state == "running" && (c.state == "exited" || c.state == "dead") {
+                            self.seq += 1;
+                            let msg = format!("{} stopped unexpectedly ({})", c.name, c.status);
+                            send_desktop_notification("Container Stopped", &msg);
+                            self.recent.push(DockerAlert {
+                                seq: self.seq,
+                                id: c.id.clone(),
+                                name: c.name.clone(),
+                                kind: "crashed".to_string(),
+                                message: msg,
+                                ts,
+                            });
+                        } else if prev_health != "unhealthy" && c.health == "unhealthy" {
+                            self.seq += 1;
+                            let msg = format!("{} became unhealthy ({})", c.name, c.status);
+                            send_desktop_notification("Container Unhealthy", &msg);
+                            self.recent.push(DockerAlert {
+                                seq: self.seq,
+                                id: c.id.clone(),
+                                name: c.name.clone(),
+                                kind: "unhealthy".to_string(),
+                                message: msg,
+                                ts,
+                            });
+                        }
+                    }
+                }
+            }
+            if self.recent.len() > 20 {
+                let drain = self.recent.len() - 20;
+                self.recent.drain(0..drain);
+            }
+        }
+
+        self.prev_states.clear();
+        for c in containers {
+            self.prev_states
+                .insert(c.id.clone(), (c.state.clone(), c.health.clone()));
+        }
+        self.initialized = true;
+        self.recent.clone()
+    }
+}
+
+fn send_desktop_notification(title: &str, body: &str) {
+    let _ = Command::new("notify-send")
+        .args(["--app-name=MyNitro", "-u", "critical", title, body])
+        .spawn();
 }
 
 #[cfg(test)]

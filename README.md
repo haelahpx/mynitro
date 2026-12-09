@@ -46,14 +46,14 @@
   - **Live Synced Lyrics:** Automatically detects background playback via MPRIS D-Bus (Spotify, YouTube Music, Chrome, Firefox, VLC, etc.), fetches timestamped LRC lyrics via LRCLIB, and displays the current lyric line directly in the top bar with inline media controls in the dropdown popover.
   - **AI CLI 5-Hour & Weekly Quota Tracker:** Tracks rolling 5-hour and 7-day token quotas with reset countdowns from local logs for **Claude Code** (`~/.claude`), **Gemini CLI** (`~/.gemini`), and **GPT / Codex** (`~/.codex`), displayed as circular gauges in the dashboard and compact progress bars in the top bar popover.
 - **Built-in Docker & Compose Monitor / Manager:**
-  - Real-time overview of all Docker containers (running, stopped, paused), live CPU & RAM utilization (`docker stats`), health status badges (`healthy` / `unhealthy` / `starting`), and exposed port mappings.
-  - **Compose Stacks Management:** Automatically discovers Docker Compose projects (`docker compose ls`) with one-click **Up** (`up -d`), **Rebuild** (`up -d --build`), **Restart**, and **Down** (`compose down`) controls, plus click-to-filter per stack.
-  - **Per-Container Controls:** **Start**, **Stop**, **Restart**, **Resume**, **Rebuild** (`compose up -d --build --force-recreate <service>`), **Remove** (with confirmation), and **Prune Stopped Containers**.
-  - **Live Container Logs Viewer:** Built-in searchable modal with configurable tail length (100 / 250 / 500 lines), 2-second auto-refresh toggle, and one-click clipboard copy.
-  - Searchable & filterable (`All`, `Running`, `Stopped`) container table with zero external dependencies beyond the local `docker` CLI.
-- **Built-in Task Manager:**
-  - Live searchable & sortable process table (sort by CPU, Memory, or Name).
-  - **End Task (`SIGTERM`)** and **Force Kill (`SIGKILL`)** controls with confirmation dialog and safety protection for PID 1 and MyNitro itself.
+  - Real-time overview of all Docker containers grouped by **Compose Stack** (plus **Standalone**), live CPU & RAM utilization (`docker stats`), health status badges, and **clickable published port links** that open directly in your default browser.
+  - **Compose Stacks Management:** Automatically discovers Docker Compose projects (`docker compose ls`) with monochrome icon controls for **Up** (`up -d`), **Rebuild** (`up -d --build`), **Restart**, and **Down** (`compose down`, even for orphaned projects).
+  - **Per-Container Controls:** **Start**, **Stop**, **Restart**, **Resume**, **Rebuild**, **One-Click Shell** (`docker exec -it` in your system terminal), **Inspect Modal** (Overview, Networks/IP, Environment with secret masking, Volumes), **Live Logs Viewer** (100/250/500 lines + 2s auto-refresh), and **Remove**.
+  - **Docker Storage & Build Cache Cleaner:** Inspects `docker system df` usage across Images, Containers, Local Volumes, and Build Cache with one-click cleanup.
+  - **Crash & Unhealthy Alerts:** Automatically triggers in-app toast and native desktop notifications (`notify-send`) when a running container crashes or becomes `unhealthy`.
+- **Built-in Task Manager & Listening Ports Manager:**
+  - Live searchable & sortable process table (sort by CPU, Memory, or Name) with **End Task (`SIGTERM`)** and **Force Kill (`SIGKILL`)** controls.
+  - **Listening Ports tab:** Lists all active local TCP ports (`ss -tlnp`) with process command line, PID, clickable `localhost:<port>` browser links, and one-click **End / Kill** controls.
 - **Live 60-Second Telemetry Graph:** Smooth real-time SVG curve tracking CPU temperature, GPU temperature, and CPU load.
 - **Power Profiles & Fan Control:**
   - System-wide power profile switching via `power-profiles-daemon` (`powerprofilesctl`) and ACPI `platform_profile`.

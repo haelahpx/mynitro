@@ -1245,6 +1245,73 @@
     -webkit-user-select: text;
   }
 
+  /* Inspect & Storage Modals */
+  .modal.modal-medium {
+    max-width: 720px;
+    width: calc(100vw - 48px);
+    max-height: calc(100vh - 64px);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .inspect-body {
+    flex: 1;
+    min-height: 260px;
+    max-height: 58vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .inspect-row {
+    display: grid;
+    grid-template-columns: 150px 1fr;
+    gap: 12px;
+    padding: 8px 12px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    align-items: start;
+  }
+
+  .inspect-k { color: var(--text-3); font-weight: 500; word-break: break-word; }
+  .inspect-v {
+    color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    word-break: break-all;
+  }
+
+  .storage-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid var(--border);
+  }
+
+  .storage-row .s-title { font-size: 13.5px; font-weight: 600; color: var(--text); }
+  .storage-row .s-sub { font-size: 11.5px; color: var(--text-3); margin-top: 2px; }
+  .storage-row .s-right { display: flex; align-items: center; gap: 12px; }
+  .storage-row .s-size { text-align: right; }
+
+  .port-cmd {
+    font-size: 11px;
+    color: var(--text-3);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    max-width: 380px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .docker-offline-box {
     display: none;
     align-items: center;
@@ -1331,6 +1398,45 @@
       </div>
     </div>
     <pre class="logs-pre" id="logs-output">Loading logs…</pre>
+  </div>
+</div>
+
+<!-- Docker Inspect Modal -->
+<div class="modal-backdrop" id="docker-inspect-modal">
+  <div class="modal modal-medium">
+    <div class="logs-header">
+      <div>
+        <h3 id="inspect-modal-title" style="margin-bottom:2px;">Container Inspect</h3>
+        <div id="inspect-modal-sub" style="font-size:12px; color:var(--text-3);"></div>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <div class="segmented" id="inspect-tab-seg">
+          <button class="active" data-itab="overview">Overview</button>
+          <button data-itab="env">Env</button>
+          <button data-itab="mounts">Volumes</button>
+        </div>
+        <button class="btn-action" style="margin-left:0;" id="inspect-mask-btn" title="Toggle secret masking">Show Secrets</button>
+        <button class="btn-action" style="margin-left:0;" id="inspect-close-btn">Close</button>
+      </div>
+    </div>
+    <div class="inspect-body" id="inspect-body">Loading…</div>
+  </div>
+</div>
+
+<!-- Docker Storage & Cleaner Modal -->
+<div class="modal-backdrop" id="docker-storage-modal">
+  <div class="modal modal-medium">
+    <div class="logs-header">
+      <div>
+        <h3 style="margin-bottom:2px;">Docker Disk Usage &amp; Cleaner</h3>
+        <div style="font-size:12px; color:var(--text-3);">Reclaim disk space from unused images, build cache, containers, and volumes</div>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <button class="btn-action" style="margin-left:0;" onclick="refreshDockerNow()">Refresh</button>
+        <button class="btn-action" style="margin-left:0;" id="storage-close-btn">Close</button>
+      </div>
+    </div>
+    <div class="inspect-body" id="storage-body"></div>
   </div>
 </div>
 
@@ -1760,9 +1866,9 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
             <span>Refresh</span>
           </button>
-          <button class="dk-mini-btn danger" id="dk-prune-btn" onclick="confirmDockerPrune()" title="Remove all stopped containers">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
-            <span>Prune</span>
+          <button class="dk-mini-btn" id="dk-storage-btn" onclick="openDockerStorage()" title="Docker disk usage &amp; cleanup">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+            <span>Storage</span>
           </button>
         </div>
       </div>
@@ -1795,12 +1901,18 @@
   <section class="view" id="view-processes">
     <div class="card proc-card">
       <div class="proc-toolbar">
-        <div>
-          <div class="card-title" style="font-size:15px; color:var(--text);">Task Manager</div>
-          <div style="font-size:12px; color:var(--text-3); margin-top:2px;" id="proc-subtitle">Live running processes</div>
+        <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+          <div>
+            <div class="card-title" style="font-size:15px; color:var(--text);">Task Manager</div>
+            <div style="font-size:12px; color:var(--text-3); margin-top:2px;" id="proc-subtitle">Live running processes</div>
+          </div>
+          <div class="segmented" id="tm-mode-seg">
+            <button class="active" data-tmmode="procs">Processes</button>
+            <button data-tmmode="ports" id="tm-ports-btn">Listening Ports</button>
+          </div>
         </div>
         <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-          <input class="search-input" id="proc-search" type="text" placeholder="Search by process name or PID…" />
+          <input class="search-input" id="proc-search" type="text" placeholder="Search process, PID, or port…" />
           <div class="segmented" id="proc-sort">
             <button class="active" data-sort="cpu">CPU</button>
             <button data-sort="mem">Memory</button>
@@ -1808,7 +1920,7 @@
           </div>
         </div>
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap" id="proc-table-wrap">
         <table class="proc-table">
           <thead>
             <tr>
@@ -1822,6 +1934,20 @@
             </tr>
           </thead>
           <tbody id="proc-tbody"></tbody>
+        </table>
+      </div>
+      <div class="table-wrap" id="ports-table-wrap" style="display:none;">
+        <table class="proc-table">
+          <thead>
+            <tr>
+              <th>Port</th>
+              <th>Bind Address</th>
+              <th>Process &amp; Command</th>
+              <th>PID</th>
+              <th class="right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="ports-tbody"></tbody>
         </table>
       </div>
     </div>
@@ -1839,6 +1965,11 @@ let lastTouched = 0;
 let debounceTimer = null;
 let lastData = null;
 let procSort = "cpu";
+let tmMode = "procs";
+let seenDockerAlertSeq = -1;
+let dockerInspectData = null;
+let dockerInspectTab = "overview";
+let dockerInspectShowSecrets = false;
 let warnedLowDisk = false;
 let warnedHighTemp = false;
 let offlineErrors = 0;
@@ -2070,7 +2201,22 @@ document.querySelectorAll(".topbar .segmented button").forEach((btn) => {
   };
 });
 
-// Process sort & filter
+// Task Manager mode & process sort/filter
+document.querySelectorAll("#tm-mode-seg button").forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll("#tm-mode-seg button").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    tmMode = btn.dataset.tmmode;
+    $("proc-table-wrap").style.display = tmMode === "procs" ? "block" : "none";
+    $("ports-table-wrap").style.display = tmMode === "ports" ? "block" : "none";
+    $("proc-sort").style.display = tmMode === "procs" ? "inline-flex" : "none";
+    if (lastData) {
+      renderProcesses(lastData.processes, lastData.meta.self_pid);
+      renderListeningPorts(lastData.listening_ports, lastData.meta.self_pid);
+    }
+  };
+});
+
 document.querySelectorAll("#proc-sort button").forEach((btn) => {
   btn.onclick = () => {
     document.querySelectorAll("#proc-sort button").forEach((b) => b.classList.remove("active"));
@@ -2080,7 +2226,10 @@ document.querySelectorAll("#proc-sort button").forEach((btn) => {
   };
 });
 $("proc-search").addEventListener("input", () => {
-  if (lastData) renderProcesses(lastData.processes, lastData.meta.self_pid);
+  if (lastData) {
+    renderProcesses(lastData.processes, lastData.meta.self_pid);
+    renderListeningPorts(lastData.listening_ports, lastData.meta.self_pid);
+  }
 });
 
 // Kill & generic confirmation modal
@@ -2403,6 +2552,8 @@ const DK_ICONS = {
   logs: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
   down: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>`,
   trash: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`,
+  shell: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><polyline points="7 9 10 12 7 15"/><line x1="12" y1="15" x2="17" y2="15"/></svg>`,
+  info: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`,
   ext: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>`,
   spin: `<svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`,
 };
@@ -2461,6 +2612,210 @@ async function openLocalUrl(url) {
   } catch (err) {
     showToast("error", "Open URL Error", err.message);
   }
+}
+
+async function openDockerShell(id, name) {
+  try {
+    const res = await fetch("/api/docker/shell", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, name }),
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      showToast("error", "Shell Failed", escapeHtml(data.error || "Could not open terminal"));
+    } else {
+      showToast("success", "Terminal Opened", `Attached shell to ${escapeHtml(name)} via ${escapeHtml(data.terminal)}.`, 2400);
+    }
+  } catch (err) {
+    showToast("error", "Shell Error", err.message);
+  }
+}
+
+function isSecretKey(k) {
+  return /secret|pass|token|key|auth|pwd|cred|private/i.test(k);
+}
+
+function renderDockerInspectBody() {
+  const body = $("inspect-body");
+  const info = dockerInspectData;
+  if (!info) {
+    body.innerHTML = `<div class="dk-empty">Loading…</div>`;
+    return;
+  }
+  $("inspect-mask-btn").style.display = dockerInspectTab === "env" ? "inline-block" : "none";
+  $("inspect-mask-btn").textContent = dockerInspectShowSecrets ? "Hide Secrets" : "Show Secrets";
+
+  if (dockerInspectTab === "overview") {
+    const netRows = (info.networks || []).map((n) =>
+      `<div class="inspect-row"><span class="inspect-k">Network · ${escapeHtml(n.name)}</span><span class="inspect-v">${escapeHtml(n.ip || "—")}${n.gateway ? ` (gw ${escapeHtml(n.gateway)})` : ""}</span></div>`
+    ).join("");
+    body.innerHTML = `
+      <div class="inspect-row"><span class="inspect-k">Container ID</span><span class="inspect-v">${escapeHtml(info.id)}</span></div>
+      <div class="inspect-row"><span class="inspect-k">Image</span><span class="inspect-v">${escapeHtml(info.image)}</span></div>
+      <div class="inspect-row"><span class="inspect-k">State</span><span class="inspect-v">${escapeHtml(info.state)}</span></div>
+      <div class="inspect-row"><span class="inspect-k">Restart Policy</span><span class="inspect-v">${escapeHtml(info.restart_policy || "no")}</span></div>
+      <div class="inspect-row"><span class="inspect-k">Working Dir</span><span class="inspect-v">${escapeHtml(info.working_dir || "/")}</span></div>
+      <div class="inspect-row"><span class="inspect-k">Entrypoint</span><span class="inspect-v">${escapeHtml(info.entrypoint || "—")}</span></div>
+      <div class="inspect-row"><span class="inspect-k">Command</span><span class="inspect-v">${escapeHtml(info.cmd || "—")}</span></div>
+      ${netRows}
+    `;
+  } else if (dockerInspectTab === "env") {
+    const envs = info.env || [];
+    if (envs.length === 0) {
+      body.innerHTML = `<div class="dk-empty">No environment variables set.</div>`;
+      return;
+    }
+    body.innerHTML = envs.map((line) => {
+      const idx = line.indexOf("=");
+      const k = idx >= 0 ? line.slice(0, idx) : line;
+      const v = idx >= 0 ? line.slice(idx + 1) : "";
+      const masked = !dockerInspectShowSecrets && isSecretKey(k) && v.length > 0 ? "••••••••••••" : v;
+      return `<div class="inspect-row"><span class="inspect-k">${escapeHtml(k)}</span><span class="inspect-v">${escapeHtml(masked)}</span></div>`;
+    }).join("");
+  } else {
+    const mounts = info.mounts || [];
+    if (mounts.length === 0) {
+      body.innerHTML = `<div class="dk-empty">No mounted volumes or bind mounts.</div>`;
+      return;
+    }
+    body.innerHTML = mounts.map((m) => `
+      <div class="inspect-row">
+        <span class="inspect-k">${escapeHtml(m.mount_type || "mount")} · ${m.rw ? "rw" : "ro"}</span>
+        <span class="inspect-v">${escapeHtml(m.source)} → ${escapeHtml(m.destination)}</span>
+      </div>
+    `).join("");
+  }
+}
+
+async function openDockerInspect(id, name, image) {
+  dockerInspectData = null;
+  dockerInspectTab = "overview";
+  dockerInspectShowSecrets = false;
+  document.querySelectorAll("#inspect-tab-seg button").forEach((b) => b.classList.toggle("active", b.dataset.itab === "overview"));
+  $("inspect-modal-title").textContent = `Inspect · ${name}`;
+  $("inspect-modal-sub").textContent = `${id} · ${image}`;
+  $("inspect-body").innerHTML = `<div class="dk-empty">Loading container details…</div>`;
+  $("docker-inspect-modal").classList.add("open");
+  try {
+    const res = await fetch("/api/docker/inspect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      $("inspect-body").innerHTML = `<div class="dk-empty" style="color:var(--red);">${escapeHtml(data.error || "Inspect failed")}</div>`;
+    } else {
+      dockerInspectData = data.info;
+      renderDockerInspectBody();
+    }
+  } catch (err) {
+    $("inspect-body").innerHTML = `<div class="dk-empty" style="color:var(--red);">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function closeDockerInspect() {
+  $("docker-inspect-modal").classList.remove("open");
+}
+$("inspect-close-btn").onclick = closeDockerInspect;
+$("inspect-mask-btn").onclick = () => {
+  dockerInspectShowSecrets = !dockerInspectShowSecrets;
+  renderDockerInspectBody();
+};
+document.querySelectorAll("#inspect-tab-seg button").forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll("#inspect-tab-seg button").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    dockerInspectTab = btn.dataset.itab;
+    renderDockerInspectBody();
+  };
+});
+$("docker-inspect-modal").addEventListener("click", (e) => {
+  if (e.target === $("docker-inspect-modal")) closeDockerInspect();
+});
+
+function renderDockerStorageModal() {
+  const df = (lastData && lastData.docker && lastData.docker.disk_usage) || [];
+  const body = $("storage-body");
+  if (df.length === 0) {
+    body.innerHTML = `<div class="dk-empty">No Docker disk usage data yet. Click Refresh.</div>`;
+    return;
+  }
+  const targetMap = {
+    "Images": { target: "images", label: "Prune Dangling", desc: "Removes unused dangling images (keeps tagged images)" },
+    "Containers": { target: "containers", label: "Prune Stopped", desc: "Removes all stopped containers" },
+    "Local Volumes": { target: "volumes", label: "Prune Unused", desc: "Removes anonymous/unused volumes not attached to any container" },
+    "Build Cache": { target: "cache", label: "Clear Cache", desc: "Clears Docker BuildKit build cache" },
+  };
+  body.innerHTML = df.map((item) => {
+    const meta = targetMap[item.item_type] || { target: "containers", label: "Prune", desc: "" };
+    const busy = dockerBusyKeys.has(`prune:${meta.target}`);
+    return `
+      <div class="storage-row">
+        <div>
+          <div class="s-title">${escapeHtml(item.item_type)} <span class="badge num" style="margin-left:6px;">${escapeHtml(item.active)}/${escapeHtml(item.total_count)} active</span></div>
+          <div class="s-sub">${escapeHtml(meta.desc)}</div>
+        </div>
+        <div class="s-right">
+          <div class="s-size num">
+            <div style="font-size:13.5px; font-weight:600; color:var(--text);">${escapeHtml(item.size)}</div>
+            <div style="font-size:11px; color:var(--orange);">${escapeHtml(item.reclaimable)} reclaimable</div>
+          </div>
+          <button class="btn-action danger" style="margin-left:0;" ${busy ? "disabled" : ""} onclick="confirmDockerPruneTarget('${meta.target}', '${escapeHtml(item.item_type)}')">${busy ? "Cleaning…" : meta.label}</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function openDockerStorage() {
+  renderDockerStorageModal();
+  $("docker-storage-modal").classList.add("open");
+}
+
+function closeDockerStorage() {
+  $("docker-storage-modal").classList.remove("open");
+}
+$("storage-close-btn").onclick = closeDockerStorage;
+$("docker-storage-modal").addEventListener("click", (e) => {
+  if (e.target === $("docker-storage-modal")) closeDockerStorage();
+});
+
+function confirmDockerPruneTarget(target, title) {
+  openConfirmModal(
+    `Clean Docker ${title}?`,
+    `This will run Docker prune for ${title.toLowerCase()} to reclaim disk space.`,
+    "Clean Now",
+    async () => {
+      const key = `prune:${target}`;
+      dockerBusyKeys.add(key);
+      renderDockerStorageModal();
+      try {
+        const res = await fetch("/api/docker/prune", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ target }),
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          showToast("error", `Clean ${title} Failed`, escapeHtml(data.error || "Prune failed"));
+        } else {
+          const summary = (data.output || "Cleaned successfully.").split("\n").filter(Boolean).pop() || "Done.";
+          showToast("success", `Cleaned ${title}`, escapeHtml(summary), 4200);
+          if (data.docker) {
+            if (lastData) lastData.docker = data.docker;
+            renderDocker(data.docker);
+          }
+        }
+      } catch (err) {
+        showToast("error", "Prune Error", err.message);
+      } finally {
+        dockerBusyKeys.delete(key);
+        renderDockerStorageModal();
+      }
+    }
+  );
 }
 
 function shortPath(p) {
@@ -2653,6 +3008,7 @@ function renderDocker(dk) {
       if (isRunning) {
         acts += `<button class="icon-btn act-stop" ${busy ? "disabled" : ""} onclick="runDockerContainerAction('${jsId}', 'stop')" title="Stop">${bStop ? DK_ICONS.spin : DK_ICONS.stop}</button>`;
         acts += `<button class="icon-btn act-restart" ${busy ? "disabled" : ""} onclick="runDockerContainerAction('${jsId}', 'restart')" title="Restart">${bRes ? DK_ICONS.spin : DK_ICONS.restart}</button>`;
+        acts += `<button class="icon-btn act-rebuild" onclick="openDockerShell('${jsId}', '${jsCName}')" title="Open shell (docker exec)">${DK_ICONS.shell}</button>`;
       } else if (isPaused) {
         acts += `<button class="icon-btn act-start" ${busy ? "disabled" : ""} onclick="runDockerContainerAction('${jsId}', 'unpause')" title="Resume">${bUnp ? DK_ICONS.spin : DK_ICONS.play}</button>`;
         acts += `<button class="icon-btn act-stop" ${busy ? "disabled" : ""} onclick="runDockerContainerAction('${jsId}', 'stop')" title="Stop">${bStop ? DK_ICONS.spin : DK_ICONS.stop}</button>`;
@@ -2663,6 +3019,7 @@ function renderDocker(dk) {
         acts += `<button class="icon-btn act-rebuild" ${busy ? "disabled" : ""} onclick="runDockerContainerAction('${jsId}', 'rebuild')" title="Rebuild service (${escapeHtml(c.compose_service)})">${bReb ? DK_ICONS.spin : DK_ICONS.rebuild}</button>`;
       }
       acts += `<button class="icon-btn" onclick="openDockerLogs('${jsId}', '${jsCName}', '${jsCImg}')" title="View logs">${DK_ICONS.logs}</button>`;
+      acts += `<button class="icon-btn" onclick="openDockerInspect('${jsId}', '${jsCName}', '${jsCImg}')" title="Inspect (env, volumes, network)">${DK_ICONS.info}</button>`;
       acts += `<button class="icon-btn act-danger" ${busy ? "disabled" : ""} onclick="runDockerContainerAction('${jsId}', 'remove')" title="Remove container">${bRm ? DK_ICONS.spin : DK_ICONS.trash}</button>`;
 
       let healthChip = "";
@@ -2722,6 +3079,25 @@ function renderDocker(dk) {
   root.innerHTML = renderedGroups.length > 0
     ? renderedGroups.join("")
     : `<div class="dk-empty">No stacks or containers match the current filter.</div>`;
+
+  // Update storage modal live if open
+  if ($("docker-storage-modal").classList.contains("open")) {
+    renderDockerStorageModal();
+  }
+
+  // Crash & Unhealthy Toast Alerts
+  const alerts = dk.alerts || [];
+  if (seenDockerAlertSeq === -1) {
+    seenDockerAlertSeq = alerts.length > 0 ? alerts[alerts.length - 1].seq : 0;
+  } else {
+    for (const a of alerts) {
+      if (a.seq > seenDockerAlertSeq) {
+        seenDockerAlertSeq = a.seq;
+        const title = a.kind === "unhealthy" ? "Container Unhealthy" : "Container Crashed";
+        showToast("error", title, escapeHtml(a.message), 7000);
+      }
+    }
+  }
 }
 
 // Link Fans toggle
@@ -2839,6 +3215,53 @@ function buildPath(arr, closeArea = false) {
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function renderListeningPorts(ports, selfPid) {
+  const all = ports || [];
+  $("tm-ports-btn").textContent = `Listening Ports (${all.length})`;
+  const q = ($("proc-search").value || "").trim().toLowerCase();
+  const list = all.filter((p) => {
+    if (!q) return true;
+    const hay = `${p.port} ${p.address} ${p.process} ${p.cmdline} ${p.pid || ""}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (list.length === 0) {
+    $("ports-tbody").innerHTML = `<tr><td colspan="5" style="text-align:center; padding:28px; color:var(--text-3);">No matching listening TCP ports.</td></tr>`;
+    return;
+  }
+
+  $("ports-tbody").innerHTML = list.map((p) => {
+    const isProtected = !p.pid || p.pid <= 1 || p.pid === selfPid;
+    const isHttps = p.port === 443 || p.port === 8443;
+    const isDb = DB_CONTAINER_PORTS.has(p.port);
+    const url = `${isHttps ? "https" : "http"}://localhost:${p.port}`;
+    const safeProc = escapeHtml(p.process || "system / root");
+    const safeCmd = escapeHtml(p.cmdline || "");
+    const jsName = (p.process || `port:${p.port}`).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    const pillCls = isDb ? "dk-port-pill db" : "dk-port-pill";
+
+    return `
+      <tr>
+        <td>
+          <button class="${pillCls}" onclick="openLocalUrl('${url}')" title="Open ${url} in browser">
+            <span>:${p.port}</span>${isDb ? "" : DK_ICONS.ext}
+          </button>
+        </td>
+        <td class="num" style="color:var(--text-2); font-size:12px;">${escapeHtml(p.address)}</td>
+        <td>
+          <div style="font-weight:500;">${safeProc}</div>
+          ${safeCmd ? `<div class="port-cmd" title="${safeCmd}">${safeCmd}</div>` : ""}
+        </td>
+        <td class="num" style="color:var(--text-3);">${p.pid ?? "—"}</td>
+        <td class="right">
+          <button class="btn-action" ${isProtected ? "disabled" : ""} onclick="openKillModal(${p.pid || 0}, '${jsName}', false)">End</button>
+          <button class="btn-action danger" ${isProtected ? "disabled" : ""} onclick="openKillModal(${p.pid || 0}, '${jsName}', true)">Kill</button>
+        </td>
+      </tr>
+    `;
+  }).join("");
 }
 
 function renderProcesses(procs, selfPid) {
@@ -3058,6 +3481,7 @@ function render(d) {
   $("net-tx-tot").textContent = `Total ↑ ${fmtBytes(d.network.tx_total_bytes)}`;
 
   renderProcesses(d.processes, d.meta.self_pid);
+  renderListeningPorts(d.listening_ports, d.meta.self_pid);
   if (d.docker) renderDocker(d.docker);
   syncTopBarUI(d.topbar_config, d.extension_status);
 

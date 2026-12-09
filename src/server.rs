@@ -4,8 +4,9 @@ use crate::config::{
     TopBarConfig, DAEMON_PORT,
 };
 use crate::docker::{
-    collect_docker_snapshot, compose_action, container_action, container_logs,
-    prune_stopped_containers, DockerSnapshot,
+    collect_docker_df, collect_docker_snapshot, compose_action, container_action, container_logs,
+    exec_container_shell, inspect_container, prune_docker, DockerAlertTracker, DockerDiskItem,
+    DockerSnapshot,
 };
 use crate::media::{MediaState, MediaTracker};
 use crate::system::{
@@ -87,6 +88,24 @@ struct OpenUrlRequest {
     url: String,
 }
 
+#[derive(Deserialize)]
+struct DockerShellRequest {
+    id: String,
+    #[serde(default)]
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct DockerInspectRequest {
+    id: String,
+}
+
+#[derive(Deserialize, Default)]
+struct DockerPruneRequest {
+    #[serde(default)]
+    target: String,
+}
+
 fn default_log_tail() -> u32 {
     200
 }
@@ -119,11 +138,13 @@ struct AppShared {
     ai: AiUsageSummary,
     media: MediaState,
     docker: DockerSnapshot,
+    docker_alerts: Arc<Mutex<DockerAlertTracker>>,
     media_tracker: Arc<MediaTracker>,
 }
 
 fn spawn_pollers(daemon_mode: bool) -> Arc<Mutex<AppShared>> {
     let media_tracker = Arc::new(MediaTracker::new());
+    let docker_alerts = Arc::new(Mutex::new(DockerAlertTracker::new()));
     let mut collector = TelemetryCollector::new();
     let initial_tel = collector.collect(!daemon_mode);
     let initial_media = media_tracker.poll();
@@ -133,18 +154,34 @@ fn spawn_pollers(daemon_mode: bool) -> Arc<Mutex<AppShared>> {
         ai: AiUsageSummary::default(),
         media: initial_media,
         docker: DockerSnapshot::default(),
+        docker_alerts: Arc::clone(&docker_alerts),
         media_tracker: Arc::clone(&media_tracker),
     }));
 
     // Dedicated background Docker poller in GUI mode (immediate on startup, then every 3s)
     if !daemon_mode {
         let docker_state = Arc::clone(&shared);
-        thread::spawn(move || loop {
-            let snap = collect_docker_snapshot();
-            if let Ok(mut guard) = docker_state.lock() {
-                guard.docker = snap;
+        let alerts_bg = Arc::clone(&docker_alerts);
+        thread::spawn(move || {
+            let mut tick: u64 = 0;
+            let mut cached_df: Vec<DockerDiskItem> = Vec::new();
+            loop {
+                let mut snap = collect_docker_snapshot();
+                if snap.daemon_running {
+                    if tick % 5 == 0 || cached_df.is_empty() {
+                        cached_df = collect_docker_df();
+                    }
+                    snap.disk_usage = cached_df.clone();
+                    if let Ok(mut tracker) = alerts_bg.lock() {
+                        snap.alerts = tracker.process(&snap.containers);
+                    }
+                }
+                if let Ok(mut guard) = docker_state.lock() {
+                    guard.docker = snap;
+                }
+                tick = tick.wrapping_add(1);
+                thread::sleep(Duration::from_secs(3));
             }
-            thread::sleep(Duration::from_secs(3));
         });
     }
 
@@ -437,8 +474,14 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<AppShared>>) {
             respond(&mut stream, "200 OK", "application/json", json.as_bytes());
         }
         ("POST", "/api/docker/refresh") => {
-            let snap = collect_docker_snapshot();
+            let mut snap = collect_docker_snapshot();
+            if snap.daemon_running {
+                snap.disk_usage = collect_docker_df();
+            }
             if let Ok(mut guard) = state.lock() {
+                if let Ok(mut tracker) = guard.docker_alerts.lock() {
+                    snap.alerts = tracker.process(&snap.containers);
+                }
                 guard.docker = snap.clone();
             }
             let json = serde_json::json!({ "ok": true, "docker": snap }).to_string();
@@ -446,44 +489,66 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<AppShared>>) {
         }
         ("POST", "/api/docker/container") => {
             let res = match serde_json::from_str::<DockerContainerRequest>(&body) {
-                Ok(req) => match container_action(
-                    &req.id,
-                    &req.action,
-                    req.compose_project.as_deref(),
-                    req.compose_service.as_deref(),
-                    req.compose_working_dir.as_deref(),
-                    req.compose_config_files.as_deref(),
-                ) {
-                    Ok(output) => {
-                        let snap = collect_docker_snapshot();
-                        if let Ok(mut guard) = state.lock() {
-                            guard.docker = snap.clone();
+                Ok(req) => {
+                    if let Ok(guard) = state.lock() {
+                        if let Ok(mut tracker) = guard.docker_alerts.lock() {
+                            tracker.suppress(&req.id);
                         }
-                        serde_json::json!({ "ok": true, "output": output, "docker": snap }).to_string()
                     }
-                    Err(e) => serde_json::json!({ "ok": false, "error": e }).to_string(),
-                },
+                    match container_action(
+                        &req.id,
+                        &req.action,
+                        req.compose_project.as_deref(),
+                        req.compose_service.as_deref(),
+                        req.compose_working_dir.as_deref(),
+                        req.compose_config_files.as_deref(),
+                    ) {
+                        Ok(output) => {
+                            let mut snap = collect_docker_snapshot();
+                            if let Ok(mut guard) = state.lock() {
+                                snap.disk_usage = guard.docker.disk_usage.clone();
+                                if let Ok(mut tracker) = guard.docker_alerts.lock() {
+                                    snap.alerts = tracker.process(&snap.containers);
+                                }
+                                guard.docker = snap.clone();
+                            }
+                            serde_json::json!({ "ok": true, "output": output, "docker": snap }).to_string()
+                        }
+                        Err(e) => serde_json::json!({ "ok": false, "error": e }).to_string(),
+                    }
+                }
                 Err(e) => serde_json::json!({ "ok": false, "error": format!("Invalid request: {e}") }).to_string(),
             };
             respond(&mut stream, "200 OK", "application/json", res.as_bytes());
         }
         ("POST", "/api/docker/compose") => {
             let res = match serde_json::from_str::<DockerComposeRequest>(&body) {
-                Ok(req) => match compose_action(
-                    &req.project,
-                    &req.working_dir,
-                    &req.config_files,
-                    &req.action,
-                ) {
-                    Ok(output) => {
-                        let snap = collect_docker_snapshot();
-                        if let Ok(mut guard) = state.lock() {
-                            guard.docker = snap.clone();
+                Ok(req) => {
+                    if let Ok(guard) = state.lock() {
+                        if let Ok(mut tracker) = guard.docker_alerts.lock() {
+                            tracker.suppress(&req.project);
                         }
-                        serde_json::json!({ "ok": true, "output": output, "docker": snap }).to_string()
                     }
-                    Err(e) => serde_json::json!({ "ok": false, "error": e }).to_string(),
-                },
+                    match compose_action(
+                        &req.project,
+                        &req.working_dir,
+                        &req.config_files,
+                        &req.action,
+                    ) {
+                        Ok(output) => {
+                            let mut snap = collect_docker_snapshot();
+                            if let Ok(mut guard) = state.lock() {
+                                snap.disk_usage = guard.docker.disk_usage.clone();
+                                if let Ok(mut tracker) = guard.docker_alerts.lock() {
+                                    snap.alerts = tracker.process(&snap.containers);
+                                }
+                                guard.docker = snap.clone();
+                            }
+                            serde_json::json!({ "ok": true, "output": output, "docker": snap }).to_string()
+                        }
+                        Err(e) => serde_json::json!({ "ok": false, "error": e }).to_string(),
+                    }
+                }
                 Err(e) => serde_json::json!({ "ok": false, "error": format!("Invalid request: {e}") }).to_string(),
             };
             respond(&mut stream, "200 OK", "application/json", res.as_bytes());
@@ -498,11 +563,39 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<AppShared>>) {
             };
             respond(&mut stream, "200 OK", "application/json", res.as_bytes());
         }
+        ("POST", "/api/docker/shell") => {
+            let res = match serde_json::from_str::<DockerShellRequest>(&body) {
+                Ok(req) => match exec_container_shell(&req.id, &req.name) {
+                    Ok(term) => serde_json::json!({ "ok": true, "terminal": term }).to_string(),
+                    Err(e) => serde_json::json!({ "ok": false, "error": e }).to_string(),
+                },
+                Err(e) => serde_json::json!({ "ok": false, "error": format!("Invalid request: {e}") }).to_string(),
+            };
+            respond(&mut stream, "200 OK", "application/json", res.as_bytes());
+        }
+        ("POST", "/api/docker/inspect") => {
+            let res = match serde_json::from_str::<DockerInspectRequest>(&body) {
+                Ok(req) => match inspect_container(&req.id) {
+                    Ok(info) => serde_json::json!({ "ok": true, "info": info }).to_string(),
+                    Err(e) => serde_json::json!({ "ok": false, "error": e }).to_string(),
+                },
+                Err(e) => serde_json::json!({ "ok": false, "error": format!("Invalid request: {e}") }).to_string(),
+            };
+            respond(&mut stream, "200 OK", "application/json", res.as_bytes());
+        }
         ("POST", "/api/docker/prune") => {
-            let res = match prune_stopped_containers() {
+            let req = serde_json::from_str::<DockerPruneRequest>(&body).unwrap_or_default();
+            let target = if req.target.is_empty() { "containers" } else { req.target.as_str() };
+            let res = match prune_docker(target) {
                 Ok(output) => {
-                    let snap = collect_docker_snapshot();
+                    let mut snap = collect_docker_snapshot();
+                    if snap.daemon_running {
+                        snap.disk_usage = collect_docker_df();
+                    }
                     if let Ok(mut guard) = state.lock() {
+                        if let Ok(mut tracker) = guard.docker_alerts.lock() {
+                            snap.alerts = tracker.process(&snap.containers);
+                        }
                         guard.docker = snap.clone();
                     }
                     serde_json::json!({ "ok": true, "output": output, "docker": snap }).to_string()
