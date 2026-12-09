@@ -908,43 +908,46 @@
     to { opacity: 1; transform: translateX(0); }
   }
 
-  /* Docker Monitor & Manager — Minimal Grouped Icon UI */
-  .dk-toolbar {
+  /* Docker Monitor & Manager — MyNitro Bento + Collapsible Icon Tree */
+  .dk-engine-actions {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 12px;
-    padding: 12px 16px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    backdrop-filter: blur(22px);
-    -webkit-backdrop-filter: blur(22px);
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 10px;
   }
 
-  .dk-meta-strip {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-    font-size: 12.5px;
-    color: var(--text-2);
-  }
-
-  .dk-meta-chip {
+  .dk-mini-btn {
+    appearance: none;
+    flex: 1;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.04);
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 9px;
     border: 1px solid var(--border);
-    font-size: 12px;
+    background: rgba(255, 255, 255, 0.045);
     color: var(--text-2);
+    font-family: var(--font);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
   }
 
-  .dk-meta-chip strong { color: var(--text); font-weight: 600; }
+  .dk-mini-btn svg { width: 13px; height: 13px; flex-shrink: 0; }
+  .dk-mini-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+  .dk-mini-btn.danger:hover:not(:disabled) {
+    color: var(--red);
+    background: rgba(255, 69, 58, 0.12);
+    border-color: rgba(255, 69, 58, 0.35);
+  }
+  .dk-mini-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
   .dk-controls {
     display: flex;
@@ -954,8 +957,8 @@
   }
 
   .dk-controls .search-input {
-    width: 220px;
-    padding: 6px 12px;
+    width: 240px;
+    padding: 7px 12px;
     font-size: 12.5px;
   }
 
@@ -988,8 +991,8 @@
   .icon-btn.bordered {
     background: rgba(255, 255, 255, 0.04);
     border-color: var(--border);
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
   }
 
   .icon-btn.act-start:hover:not(:disabled) { color: var(--green); background: rgba(48, 209, 88, 0.12); border-color: rgba(48, 209, 88, 0.28); }
@@ -1004,13 +1007,14 @@
   }
   .spin { animation: spin360 0.85s linear infinite; }
 
-  /* Grouped Stack List */
-  .dk-list-card {
-    flex: 1;
-    padding: 8px;
-    gap: 6px;
+  /* Grouped Stack Tree inside Card */
+  .dk-groups-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
     overflow-y: auto;
-    max-height: calc(100vh - 175px);
+    max-height: calc(100vh - 340px);
+    padding-right: 2px;
   }
 
   .dk-group {
@@ -1668,45 +1672,96 @@
       <button class="btn-action" style="margin-left:0;" onclick="refreshDockerNow()">Retry</button>
     </div>
 
-    <!-- Compact Summary & Controls Bar -->
-    <div class="dk-toolbar">
-      <div class="dk-meta-strip">
-        <span class="dk-meta-chip">
-          <span class="dot green" id="dk-engine-dot"></span>
-          <strong id="dk-version">Docker</strong>
-        </span>
-        <span class="dk-meta-chip num">
-          <strong id="dk-running">0</strong> / <span id="dk-total">0</span> running
-        </span>
-        <span class="dk-meta-chip num">
-          CPU <strong id="dk-cpu-val">0.0%</strong>
-        </span>
-        <span class="dk-meta-chip num">
-          RAM <strong id="dk-mem-val">0.0%</strong>
-        </span>
+    <!-- Bento KPI Row matching Overview -->
+    <div class="grid-4">
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Containers</span>
+          <span class="badge green num" id="dk-run-badge">0 running</span>
+        </div>
+        <div class="hero-row">
+          <span class="hero-val num" id="dk-running">0</span>
+          <span class="hero-sub num" id="dk-total">of 0 total</span>
+        </div>
+        <div class="bar-track thin"><div class="bar-fill" id="dk-run-bar" style="width:0%"></div></div>
+        <div class="metric-foot">
+          <span class="num" id="dk-stopped">0 stopped</span>
+          <span class="num" id="dk-paused">0 paused</span>
+        </div>
       </div>
 
-      <div class="dk-controls">
-        <input class="search-input" id="dk-search" type="text" placeholder="Filter stacks or containers…" />
-        <div class="segmented" id="dk-state-filter">
-          <button class="active" data-dstate="all">All</button>
-          <button data-dstate="running">Running</button>
-          <button data-dstate="stopped">Stopped</button>
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Compose Stacks</span>
+          <span class="badge blue num" id="dk-stack-badge">0 active</span>
         </div>
-        <button class="icon-btn bordered" id="dk-expand-all-btn" onclick="toggleExpandAllDocker()" title="Expand / Collapse all groups">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 15 12 20 17 15"/><polyline points="7 9 12 4 17 9"/></svg>
-        </button>
-        <button class="icon-btn bordered" id="dk-refresh-btn" onclick="refreshDockerNow()" title="Refresh Docker">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-        </button>
-        <button class="icon-btn bordered act-danger" id="dk-prune-btn" onclick="confirmDockerPrune()" title="Prune stopped containers">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
-        </button>
+        <div class="hero-row">
+          <span class="hero-val num" id="dk-stacks-count">0</span>
+          <span class="hero-sub">projects</span>
+        </div>
+        <div class="bar-track thin"><div class="bar-fill" id="dk-stack-bar" style="width:0%; background:var(--cyan);"></div></div>
+        <div class="metric-foot">
+          <span class="truncate" id="dk-stack-foot">Click a stack below to expand</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Docker Resources</span>
+          <span class="badge num" id="dk-mem-badge">0.0% RAM</span>
+        </div>
+        <div class="hero-row">
+          <span class="hero-val num" id="dk-cpu-val">0.0%</span>
+          <span class="hero-sub">CPU</span>
+        </div>
+        <div class="bar-track thin"><div class="bar-fill" id="dk-cpu-bar" style="width:0%"></div></div>
+        <div class="metric-foot">
+          <span>Live container utilization</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Docker Engine</span>
+          <span class="badge green" id="dk-engine-badge">Checking</span>
+        </div>
+        <div class="hero-row">
+          <span class="hero-val num" style="font-size:28px;" id="dk-version">—</span>
+        </div>
+        <div class="dk-engine-actions">
+          <button class="dk-mini-btn" id="dk-refresh-btn" onclick="refreshDockerNow()" title="Refresh Docker">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+            <span>Refresh</span>
+          </button>
+          <button class="dk-mini-btn danger" id="dk-prune-btn" onclick="confirmDockerPrune()" title="Remove all stopped containers">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+            <span>Prune</span>
+          </button>
+        </div>
       </div>
     </div>
 
-    <!-- Unified Grouped Stack & Container Tree -->
-    <div class="card dk-list-card" id="dk-groups-root"></div>
+    <!-- Unified Collapsible Stacks & Containers Card -->
+    <div class="card proc-card">
+      <div class="proc-toolbar">
+        <div>
+          <div class="card-title" style="font-size:15px; color:var(--text);">Stacks &amp; Containers</div>
+          <div style="font-size:12px; color:var(--text-3); margin-top:2px;" id="dk-subtitle">Grouped by Compose project</div>
+        </div>
+        <div class="dk-controls">
+          <input class="search-input" id="dk-search" type="text" placeholder="Search stacks, containers, images…" />
+          <div class="segmented" id="dk-state-filter">
+            <button class="active" data-dstate="all">All</button>
+            <button data-dstate="running">Running</button>
+            <button data-dstate="stopped">Stopped</button>
+          </div>
+          <button class="icon-btn bordered" id="dk-expand-all-btn" onclick="toggleExpandAllDocker()" title="Expand / Collapse all groups">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 15 12 20 17 15"/><polyline points="7 9 12 4 17 9"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="dk-groups-wrap" id="dk-groups-root"></div>
+    </div>
   </section>
 
   <!-- TASK MANAGER -->
@@ -2372,18 +2427,40 @@ function renderDocker(dk) {
     offlineBox.style.display = "flex";
     $("docker-offline-title").textContent = dk.available ? "Docker Daemon Offline" : "Docker Not Installed";
     $("docker-offline-msg").textContent = dk.error || "Start the Docker daemon to monitor and manage containers.";
-    $("dk-engine-dot").className = "dot red";
-    $("dk-version").textContent = "Offline";
+    $("dk-engine-badge").textContent = "Offline";
+    $("dk-engine-badge").className = "badge red";
+    $("dk-version").textContent = "—";
   } else {
     offlineBox.style.display = "none";
-    $("dk-engine-dot").className = "dot green";
-    $("dk-version").textContent = dk.version ? `v${dk.version}` : "Online";
+    $("dk-engine-badge").textContent = "Online";
+    $("dk-engine-badge").className = "badge green";
+    $("dk-version").textContent = dk.version ? `v${dk.version}` : "Active";
   }
 
   $("dk-running").textContent = String(dk.running_containers || 0);
-  $("dk-total").textContent = String(dk.total_containers || 0);
-  $("dk-cpu-val").textContent = `${(dk.total_cpu_pct || 0).toFixed(1)}%`;
-  $("dk-mem-val").textContent = `${(dk.total_mem_pct || 0).toFixed(1)}%`;
+  $("dk-total").textContent = `of ${dk.total_containers || 0} total`;
+  $("dk-run-badge").textContent = `${dk.running_containers || 0} running`;
+  $("dk-run-badge").className = dk.running_containers > 0 ? "badge green num" : "badge num";
+  const runPct = dk.total_containers > 0 ? (dk.running_containers / dk.total_containers) * 100 : 0;
+  $("dk-run-bar").style.width = `${runPct}%`;
+  $("dk-stopped").textContent = `${dk.stopped_containers || 0} stopped`;
+  $("dk-paused").textContent = `${dk.paused_containers || 0} paused`;
+
+  const stacks = dk.stacks || [];
+  const activeStacks = stacks.filter((s) => s.running_count > 0).length;
+  $("dk-stacks-count").textContent = String(stacks.length);
+  $("dk-stack-badge").textContent = `${activeStacks} active`;
+  const stackPct = stacks.length > 0 ? (activeStacks / stacks.length) * 100 : 0;
+  $("dk-stack-bar").style.width = `${stackPct}%`;
+
+  const cpuPct = dk.total_cpu_pct || 0;
+  const memPct = dk.total_mem_pct || 0;
+  $("dk-cpu-val").textContent = `${cpuPct.toFixed(1)}%`;
+  $("dk-mem-badge").textContent = `${memPct.toFixed(1)}% RAM`;
+  $("dk-cpu-bar").style.width = `${Math.min(100, cpuPct)}%`;
+  $("dk-cpu-bar").style.backgroundColor = usageColor(cpuPct);
+
+  $("dk-subtitle").textContent = `${stacks.length} compose stacks · ${dk.total_containers || 0} containers (${dk.running_containers || 0} running)`;
 
   const root = $("dk-groups-root");
   if (!dk.daemon_running) {
@@ -2393,7 +2470,6 @@ function renderDocker(dk) {
 
   const q = ($("dk-search").value || "").trim().toLowerCase();
   const containers = dk.containers || [];
-  const stacks = dk.stacks || [];
 
   // Build ordered groups: Compose stacks first, then Standalone
   const groups = [];
