@@ -5,7 +5,7 @@
 <h1 align="center">MyNitro</h1>
 
 <p align="center">
-  <strong>Lightweight native Linux system monitor, task manager, power profile switcher, and fan controller built in Rust.</strong>
+  <strong>Lightweight native Linux system monitor, Docker manager, task manager, power profile switcher, and fan controller built in Rust.</strong>
 </p>
 
 <p align="center">
@@ -30,7 +30,7 @@
 
 ## Overview
 
-**MyNitro** is a fast, minimal desktop utility designed to work out of the box on **any Linux laptop or desktop**. Written in Rust with a native WebKitGTK interface (~600 KB stripped binary, zero Electron/Node.js runtime), it combines real-time hardware telemetry, a full Task Manager with process termination, disk & network diagnostics, power profile management, and hardware fan control into a clean full-window dashboard.
+**MyNitro** is a fast, minimal desktop utility designed to work out of the box on **any Linux laptop or desktop**. Written in Rust with a native WebKitGTK interface (~800 KB stripped binary, zero Electron/Node.js runtime), it combines real-time hardware telemetry, a full Docker & Compose Monitor/Manager, a Task Manager with process termination, disk & network diagnostics, power profile management, and hardware fan control into a clean full-window dashboard.
 
 ## Key Features
 
@@ -45,6 +45,12 @@
   - Integrates directly into GNOME Shell's top bar (GNOME 45–49) with zero floating window overlap, 100% native Wayland support, and live position switching (`Left`, `Center`, `Right`).
   - **Live Synced Lyrics:** Automatically detects background playback via MPRIS D-Bus (Spotify, YouTube Music, Chrome, Firefox, VLC, etc.), fetches timestamped LRC lyrics via LRCLIB, and displays the current lyric line directly in the top bar with inline media controls in the dropdown popover.
   - **AI CLI 5-Hour & Weekly Quota Tracker:** Tracks rolling 5-hour and 7-day token quotas with reset countdowns from local logs for **Claude Code** (`~/.claude`), **Gemini CLI** (`~/.gemini`), and **GPT / Codex** (`~/.codex`), displayed as circular gauges in the dashboard and compact progress bars in the top bar popover.
+- **Built-in Docker & Compose Monitor / Manager:**
+  - Real-time overview of all Docker containers (running, stopped, paused), live CPU & RAM utilization (`docker stats`), health status badges (`healthy` / `unhealthy` / `starting`), and exposed port mappings.
+  - **Compose Stacks Management:** Automatically discovers Docker Compose projects (`docker compose ls`) with one-click **Up** (`up -d`), **Rebuild** (`up -d --build`), **Restart**, and **Down** (`compose down`) controls, plus click-to-filter per stack.
+  - **Per-Container Controls:** **Start**, **Stop**, **Restart**, **Resume**, **Rebuild** (`compose up -d --build --force-recreate <service>`), **Remove** (with confirmation), and **Prune Stopped Containers**.
+  - **Live Container Logs Viewer:** Built-in searchable modal with configurable tail length (100 / 250 / 500 lines), 2-second auto-refresh toggle, and one-click clipboard copy.
+  - Searchable & filterable (`All`, `Running`, `Stopped`) container table with zero external dependencies beyond the local `docker` CLI.
 - **Built-in Task Manager:**
   - Live searchable & sortable process table (sort by CPU, Memory, or Name).
   - **End Task (`SIGTERM`)** and **Force Kill (`SIGKILL`)** controls with confirmation dialog and safety protection for PID 1 and MyNitro itself.
@@ -103,6 +109,7 @@ sudo ./scripts/setup.sh
 | Component | Description |
 | :--- | :--- |
 | `src/system.rs` | Direct `/proc`, `/sys`, `statvfs`, `hwmon`, `drm`, `nvidia-smi`, and `libc::kill` telemetry & control engine. |
+| `src/docker.rs` | Native Docker Engine & Docker Compose monitor, live stats collector, log reader, and lifecycle controller (`start`, `stop`, `restart`, `rebuild`, `up`, `down`, `remove`, `prune`). |
 | `src/server.rs` | Zero-dependency localhost HTTP/JSON API (`127.0.0.1` ephemeral port) with 1s background polling. |
 | `src/ai_usage.rs` | Local log parser for Claude Code, Gemini CLI, and GPT/Codex token & session usage. |
 | `src/media.rs` | MPRIS2 D-Bus media player monitor, playback controller, and LRCLIB synced lyrics engine. |

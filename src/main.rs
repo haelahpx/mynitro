@@ -1,5 +1,6 @@
 mod ai_usage;
 mod config;
+mod docker;
 mod media;
 mod server;
 mod system;

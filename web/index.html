@@ -907,6 +907,174 @@
     from { opacity: 0; transform: translateX(16px); }
     to { opacity: 1; transform: translateX(0); }
   }
+
+  /* Docker Monitor & Manager */
+  .btn-action.success { color: var(--green); border-color: rgba(48, 209, 88, 0.28); background: rgba(48, 209, 88, 0.1); }
+  .btn-action.success:hover { background: rgba(48, 209, 88, 0.2); border-color: rgba(48, 209, 88, 0.55); }
+  .btn-action.warn { color: var(--orange); border-color: rgba(255, 159, 10, 0.28); background: rgba(255, 159, 10, 0.1); }
+  .btn-action.warn:hover { background: rgba(255, 159, 10, 0.2); border-color: rgba(255, 159, 10, 0.55); }
+  .btn-action.info { color: var(--cyan); border-color: rgba(100, 210, 255, 0.28); background: rgba(100, 210, 255, 0.1); }
+  .btn-action.info:hover { background: rgba(100, 210, 255, 0.2); border-color: rgba(100, 210, 255, 0.55); }
+
+  .stack-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 12px;
+  }
+
+  .stack-card {
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+
+  .stack-card:hover {
+    border-color: var(--border-strong);
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .stack-card.selected {
+    border-color: var(--blue);
+    box-shadow: 0 0 0 1px rgba(10, 132, 255, 0.25);
+  }
+
+  .stack-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .stack-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+
+  .stack-name:hover { color: var(--cyan); }
+
+  .stack-path {
+    font-size: 11px;
+    color: var(--text-3);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  .stack-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: auto;
+  }
+
+  .stack-actions .btn-action { margin-left: 0; }
+
+  .docker-tag {
+    display: inline-flex;
+    align-items: center;
+    font-size: 10.5px;
+    font-weight: 500;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(10, 132, 255, 0.14);
+    color: var(--cyan);
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+
+  .docker-sub {
+    font-size: 11px;
+    color: var(--text-3);
+    margin-top: 2px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  .state-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .ports-cell {
+    font-size: 11.5px;
+    color: var(--text-2);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    max-width: 210px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .docker-actions-cell {
+    white-space: nowrap;
+  }
+
+  .docker-actions-cell .btn-action {
+    margin-left: 4px;
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+
+  /* Logs Modal */
+  .modal.modal-logs {
+    max-width: 920px;
+    width: calc(100vw - 48px);
+    max-height: calc(100vh - 64px);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .logs-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .logs-pre {
+    flex: 1;
+    min-height: 360px;
+    max-height: 62vh;
+    overflow: auto;
+    background: #0d0d10;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #d7d7dc;
+    white-space: pre-wrap;
+    word-break: break-word;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .docker-offline-box {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    background: rgba(255, 69, 58, 0.08);
+    border: 1px solid rgba(255, 69, 58, 0.28);
+    border-radius: 14px;
+    padding: 14px 18px;
+    font-size: 13px;
+    color: var(--text);
+  }
 </style>
 </head>
 <body>
@@ -923,6 +1091,7 @@
   <div class="segmented" role="tablist">
     <button class="active" data-tab="overview">Overview</button>
     <button data-tab="ai">AI &amp; Media</button>
+    <button data-tab="docker" id="tab-docker-btn">Docker</button>
     <button data-tab="processes" id="tab-proc-btn">Task Manager</button>
   </div>
 
@@ -953,6 +1122,33 @@
       <button class="modal-btn" id="modal-cancel">Cancel</button>
       <button class="modal-btn primary" id="modal-confirm">End Task</button>
     </div>
+  </div>
+</div>
+
+<!-- Docker Logs Modal -->
+<div class="modal-backdrop" id="docker-logs-modal">
+  <div class="modal modal-logs">
+    <div class="logs-header">
+      <div>
+        <h3 id="logs-modal-title" style="margin-bottom:2px;">Container Logs</h3>
+        <div id="logs-modal-sub" style="font-size:12px; color:var(--text-3);"></div>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <div class="segmented" id="logs-tail-seg">
+          <button data-tail="100">100</button>
+          <button class="active" data-tail="250">250</button>
+          <button data-tail="500">500</button>
+        </div>
+        <label class="switch-row" id="logs-auto-toggle" title="Auto-refresh logs every 2 seconds">
+          <span>Auto</span>
+          <span class="switch on" id="logs-auto-switch"></span>
+        </label>
+        <button class="btn-action" style="margin-left:0;" id="logs-refresh-btn">Refresh</button>
+        <button class="btn-action info" style="margin-left:0;" id="logs-copy-btn">Copy</button>
+        <button class="btn-action" style="margin-left:0;" id="logs-close-btn">Close</button>
+      </div>
+    </div>
+    <pre class="logs-pre" id="logs-output">Loading logs…</pre>
   </div>
 </div>
 
@@ -1311,6 +1507,124 @@
     </div>
   </section>
 
+  <!-- DOCKER MONITOR & MANAGER -->
+  <section class="view" id="view-docker">
+    <div class="docker-offline-box" id="docker-offline-box">
+      <div>
+        <div style="font-weight:600; color:var(--red); margin-bottom:3px;" id="docker-offline-title">Docker Unavailable</div>
+        <div style="font-size:12px; color:var(--text-2);" id="docker-offline-msg">Checking Docker daemon…</div>
+      </div>
+      <button class="btn-action" style="margin-left:0;" onclick="refreshDockerNow()">Retry</button>
+    </div>
+
+    <div class="grid-4">
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Containers</span>
+          <span class="badge green num" id="dk-run-badge">0 running</span>
+        </div>
+        <div class="hero-row">
+          <span class="hero-val num" id="dk-running">0</span>
+          <span class="hero-sub num" id="dk-total">of 0 total</span>
+        </div>
+        <div class="bar-track thin"><div class="bar-fill" id="dk-run-bar" style="width:0%"></div></div>
+        <div class="metric-foot">
+          <span class="num" id="dk-stopped">0 stopped</span>
+          <span class="num" id="dk-paused">0 paused</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Compose Stacks</span>
+          <span class="badge blue num" id="dk-stack-badge">0 active</span>
+        </div>
+        <div class="hero-row">
+          <span class="hero-val num" id="dk-stacks-count">0</span>
+          <span class="hero-sub">projects</span>
+        </div>
+        <div class="metric-foot">
+          <span class="truncate" id="dk-stack-hint">One-click up, rebuild &amp; down</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Docker Resources</span>
+          <span class="badge num" id="dk-mem-badge">0% RAM</span>
+        </div>
+        <div class="hero-row">
+          <span class="hero-val num" id="dk-cpu-val">0.0%</span>
+          <span class="hero-sub">CPU</span>
+        </div>
+        <div class="bar-track thin"><div class="bar-fill" id="dk-cpu-bar" style="width:0%"></div></div>
+        <div class="metric-foot">
+          <span id="dk-res-foot">Live container utilization</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Docker Engine</span>
+          <span class="badge green" id="dk-engine-badge">Checking</span>
+        </div>
+        <div class="hero-row">
+          <span class="hero-val num" style="font-size:26px;" id="dk-version">—</span>
+        </div>
+        <div style="display:flex; gap:8px; margin-top:auto; padding-top:8px;">
+          <button class="btn-action" style="margin-left:0; flex:1;" id="dk-refresh-btn" onclick="refreshDockerNow()">Refresh</button>
+          <button class="btn-action danger" style="margin-left:0; flex:1;" id="dk-prune-btn" onclick="confirmDockerPrune()">Prune Stopped</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Compose Stacks -->
+    <div class="card" id="dk-stacks-card" style="display:none;">
+      <div class="card-head">
+        <div>
+          <span class="card-title" style="font-size:14px; color:var(--text);">Compose Stacks</span>
+          <span style="font-size:11.5px; color:var(--text-3); margin-left:8px;">Click a stack name to filter containers</span>
+        </div>
+        <button class="btn-action" id="dk-clear-stack-btn" style="display:none; margin-left:0;" onclick="selectDockerStack('')">Show All Stacks</button>
+      </div>
+      <div class="stack-grid" id="dk-stacks-grid"></div>
+    </div>
+
+    <!-- Containers Table -->
+    <div class="card proc-card">
+      <div class="proc-toolbar">
+        <div>
+          <div class="card-title" style="font-size:15px; color:var(--text);">Containers <span id="dk-active-filter-tag"></span></div>
+          <div style="font-size:12px; color:var(--text-3); margin-top:2px;" id="dk-subtitle">All Docker containers on this host</div>
+        </div>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <input class="search-input" id="dk-search" type="text" placeholder="Search name, image, stack, port…" />
+          <div class="segmented" id="dk-state-filter">
+            <button class="active" data-dstate="all">All</button>
+            <button data-dstate="running">Running</button>
+            <button data-dstate="stopped">Stopped</button>
+          </div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="proc-table">
+          <thead>
+            <tr>
+              <th>Container</th>
+              <th>Image</th>
+              <th>Status</th>
+              <th>Ports</th>
+              <th class="right">CPU %</th>
+              <th class="right">Memory</th>
+              <th class="right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="dk-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
   <!-- TASK MANAGER -->
   <section class="view" id="view-processes">
     <div class="card proc-card">
@@ -1363,6 +1677,14 @@ let warnedLowDisk = false;
 let warnedHighTemp = false;
 let offlineErrors = 0;
 let pendingKill = null;
+let pendingConfirmFn = null;
+let dockerStateFilter = "all";
+let dockerStackFilter = "";
+let dockerBusyKeys = new Set();
+let dockerLogsTarget = null;
+let dockerLogsTail = 250;
+let dockerLogsAuto = true;
+let dockerLogsTimer = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -1595,9 +1917,10 @@ $("proc-search").addEventListener("input", () => {
   if (lastData) renderProcesses(lastData.processes, lastData.meta.self_pid);
 });
 
-// Kill confirmation modal
+// Kill & generic confirmation modal
 function openKillModal(pid, name, force) {
   pendingKill = { pid, name, force };
+  pendingConfirmFn = null;
   $("modal-title").textContent = force ? `Force Kill "${name}"?` : `End Task "${name}"?`;
   $("modal-desc").textContent = force
     ? `This sends SIGKILL to PID ${pid}. Unsaved work in this process will be lost immediately.`
@@ -1606,8 +1929,18 @@ function openKillModal(pid, name, force) {
   $("kill-modal").classList.add("open");
 }
 
+function openConfirmModal(title, desc, confirmLabel, onConfirm) {
+  pendingKill = null;
+  pendingConfirmFn = onConfirm;
+  $("modal-title").textContent = title;
+  $("modal-desc").textContent = desc;
+  $("modal-confirm").textContent = confirmLabel;
+  $("kill-modal").classList.add("open");
+}
+
 function closeKillModal() {
   pendingKill = null;
+  pendingConfirmFn = null;
   $("kill-modal").classList.remove("open");
 }
 
@@ -1617,6 +1950,12 @@ $("kill-modal").addEventListener("click", (e) => {
 });
 
 $("modal-confirm").onclick = async () => {
+  if (pendingConfirmFn) {
+    const fn = pendingConfirmFn;
+    closeKillModal();
+    fn();
+    return;
+  }
   if (!pendingKill) return;
   const { pid, name, force } = pendingKill;
   closeKillModal();
@@ -1637,6 +1976,430 @@ $("modal-confirm").onclick = async () => {
     showToast("error", "Connection Error", err.message);
   }
 };
+
+// Docker Filters & Logs Modal
+document.querySelectorAll("#dk-state-filter button").forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll("#dk-state-filter button").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    dockerStateFilter = btn.dataset.dstate;
+    if (lastData && lastData.docker) renderDocker(lastData.docker);
+  };
+});
+
+$("dk-search").addEventListener("input", () => {
+  if (lastData && lastData.docker) renderDocker(lastData.docker);
+});
+
+function selectDockerStack(name) {
+  dockerStackFilter = dockerStackFilter === name ? "" : name;
+  if (lastData && lastData.docker) renderDocker(lastData.docker);
+}
+
+async function refreshDockerNow() {
+  const btn = $("dk-refresh-btn");
+  if (btn) { btn.disabled = true; btn.textContent = "Refreshing…"; }
+  try {
+    const res = await fetch("/api/docker/refresh", { method: "POST" });
+    const data = await res.json();
+    if (data.ok && data.docker) {
+      if (lastData) lastData.docker = data.docker;
+      renderDocker(data.docker);
+    }
+  } catch (err) {
+    showToast("error", "Docker Refresh Failed", err.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "Refresh"; }
+  }
+}
+
+async function runDockerContainerAction(id, action) {
+  const containers = (lastData && lastData.docker && lastData.docker.containers) || [];
+  const c = containers.find((x) => x.id === id);
+  const label = c ? c.name : id;
+  const key = `c:${id}:${action}`;
+
+  const exec = async () => {
+    dockerBusyKeys.add(key);
+    if (lastData && lastData.docker) renderDocker(lastData.docker);
+    if (action === "rebuild") {
+      showToast("success", "Rebuilding Container", `Running docker compose up -d --build for ${label}…`, 4000);
+    }
+    try {
+      const payload = {
+        id,
+        action,
+        compose_project: c ? c.compose_project : "",
+        compose_service: c ? c.compose_service : "",
+        compose_working_dir: c ? c.compose_working_dir : "",
+        compose_config_files: c ? c.compose_config_files : "",
+      };
+      const res = await fetch("/api/docker/container", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        showToast("error", `Docker ${action} failed`, escapeHtml((data.error || "Unknown error").slice(0, 260)), 6500);
+      } else {
+        showToast("success", `Container ${action}`, `${escapeHtml(label)} completed.`, 2800);
+        if (data.docker) {
+          if (lastData) lastData.docker = data.docker;
+          renderDocker(data.docker);
+        }
+      }
+    } catch (err) {
+      showToast("error", "Docker Action Error", err.message);
+    } finally {
+      dockerBusyKeys.delete(key);
+      if (lastData && lastData.docker) renderDocker(lastData.docker);
+    }
+  };
+
+  if (action === "remove") {
+    openConfirmModal(
+      `Remove container "${label}"?`,
+      `This runs docker rm -f on ${label} (${id}). Any non-persisted container state will be deleted.`,
+      "Remove",
+      exec
+    );
+  } else {
+    exec();
+  }
+}
+
+async function runDockerComposeAction(project, action) {
+  const stacks = (lastData && lastData.docker && lastData.docker.stacks) || [];
+  const st = stacks.find((x) => x.name === project);
+  if (!st) return;
+  const key = `s:${project}:${action}`;
+
+  const exec = async () => {
+    dockerBusyKeys.add(key);
+    if (lastData && lastData.docker) renderDocker(lastData.docker);
+    if (action === "rebuild" || action === "up" || action === "pull") {
+      showToast("success", `Compose ${action}`, `Running docker compose ${action} for ${escapeHtml(project)}…`, 4000);
+    }
+    try {
+      const res = await fetch("/api/docker/compose", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          project: st.name,
+          working_dir: st.working_dir,
+          config_files: st.config_files,
+          action,
+        }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        showToast("error", `Compose ${action} failed`, escapeHtml((data.error || "Unknown error").slice(0, 260)), 6500);
+      } else {
+        showToast("success", `Stack ${action}`, `${escapeHtml(project)} (${action}) completed.`, 3000);
+        if (data.docker) {
+          if (lastData) lastData.docker = data.docker;
+          renderDocker(data.docker);
+        }
+      }
+    } catch (err) {
+      showToast("error", "Compose Action Error", err.message);
+    } finally {
+      dockerBusyKeys.delete(key);
+      if (lastData && lastData.docker) renderDocker(lastData.docker);
+    }
+  };
+
+  if (action === "down") {
+    openConfirmModal(
+      `Tear down stack "${project}"?`,
+      `This runs "docker compose down" for ${project}, stopping and removing its containers and default network (named volumes are kept).`,
+      "Compose Down",
+      exec
+    );
+  } else {
+    exec();
+  }
+}
+
+function confirmDockerPrune() {
+  openConfirmModal(
+    "Prune Stopped Containers?",
+    "This runs docker container prune -f to permanently remove all stopped containers and reclaim disk space.",
+    "Prune Stopped",
+    async () => {
+      try {
+        const res = await fetch("/api/docker/prune", { method: "POST" });
+        const data = await res.json();
+        if (!data.ok) {
+          showToast("error", "Prune Failed", escapeHtml(data.error || "Could not prune containers"));
+        } else {
+          showToast("success", "Containers Pruned", escapeHtml((data.output || "Stopped containers removed.").split("\n").pop()), 3600);
+          if (data.docker) {
+            if (lastData) lastData.docker = data.docker;
+            renderDocker(data.docker);
+          }
+        }
+      } catch (err) {
+        showToast("error", "Prune Error", err.message);
+      }
+    }
+  );
+}
+
+async function fetchDockerLogs() {
+  if (!dockerLogsTarget) return;
+  try {
+    const res = await fetch("/api/docker/logs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: dockerLogsTarget.id, tail: dockerLogsTail }),
+    });
+    const data = await res.json();
+    const pre = $("logs-output");
+    const nearBottom = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 60;
+    if (!data.ok) {
+      pre.textContent = `Error: ${data.error || "Failed to load logs"}`;
+    } else {
+      pre.textContent = data.logs || "(No log output yet)";
+      if (nearBottom) pre.scrollTop = pre.scrollHeight;
+    }
+  } catch (err) {
+    $("logs-output").textContent = `Connection error: ${err.message}`;
+  }
+}
+
+function openDockerLogs(id, name, image) {
+  dockerLogsTarget = { id, name, image };
+  $("logs-modal-title").textContent = `Logs · ${name}`;
+  $("logs-modal-sub").textContent = `${id} · ${image}`;
+  $("logs-output").textContent = "Loading logs…";
+  $("docker-logs-modal").classList.add("open");
+  fetchDockerLogs().then(() => {
+    const pre = $("logs-output");
+    pre.scrollTop = pre.scrollHeight;
+  });
+  clearInterval(dockerLogsTimer);
+  dockerLogsTimer = setInterval(() => {
+    if (dockerLogsAuto && dockerLogsTarget) fetchDockerLogs();
+  }, 2000);
+}
+
+function closeDockerLogs() {
+  dockerLogsTarget = null;
+  clearInterval(dockerLogsTimer);
+  dockerLogsTimer = null;
+  $("docker-logs-modal").classList.remove("open");
+}
+
+$("logs-close-btn").onclick = closeDockerLogs;
+$("logs-refresh-btn").onclick = fetchDockerLogs;
+$("logs-copy-btn").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("logs-output").textContent || "");
+    showToast("success", "Logs Copied", "Container logs copied to clipboard.", 2000);
+  } catch (_) {
+    showToast("warning", "Copy Unavailable", "Select text in the log box and press Ctrl+C.", 2600);
+  }
+};
+$("logs-auto-toggle").onclick = () => {
+  dockerLogsAuto = !dockerLogsAuto;
+  $("logs-auto-switch").classList.toggle("on", dockerLogsAuto);
+};
+document.querySelectorAll("#logs-tail-seg button").forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll("#logs-tail-seg button").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    dockerLogsTail = parseInt(btn.dataset.tail, 10) || 250;
+    fetchDockerLogs();
+  };
+});
+$("docker-logs-modal").addEventListener("click", (e) => {
+  if (e.target === $("docker-logs-modal")) closeDockerLogs();
+});
+
+function renderDocker(dk) {
+  if (!dk) return;
+
+  $("tab-docker-btn").textContent = dk.daemon_running
+    ? `Docker (${dk.running_containers}/${dk.total_containers})`
+    : "Docker";
+
+  const offlineBox = $("docker-offline-box");
+  if (!dk.daemon_running) {
+    offlineBox.style.display = "flex";
+    $("docker-offline-title").textContent = dk.available ? "Docker Daemon Offline" : "Docker Not Installed";
+    $("docker-offline-msg").textContent = dk.error || "Start the Docker daemon to monitor and manage containers.";
+    $("dk-engine-badge").textContent = "Offline";
+    $("dk-engine-badge").className = "badge red";
+    $("dk-version").textContent = "—";
+  } else {
+    offlineBox.style.display = "none";
+    $("dk-engine-badge").textContent = "Online";
+    $("dk-engine-badge").className = "badge green";
+    $("dk-version").textContent = dk.version ? `v${dk.version}` : "Active";
+  }
+
+  $("dk-running").textContent = String(dk.running_containers || 0);
+  $("dk-total").textContent = `of ${dk.total_containers || 0} total`;
+  $("dk-run-badge").textContent = `${dk.running_containers || 0} running`;
+  $("dk-run-badge").className = dk.running_containers > 0 ? "badge green num" : "badge num";
+  const runPct = dk.total_containers > 0 ? (dk.running_containers / dk.total_containers) * 100 : 0;
+  $("dk-run-bar").style.width = `${runPct}%`;
+  $("dk-stopped").textContent = `${dk.stopped_containers || 0} stopped`;
+  $("dk-paused").textContent = `${dk.paused_containers || 0} paused`;
+
+  const stacks = dk.stacks || [];
+  const activeStacks = stacks.filter((s) => s.running_count > 0).length;
+  $("dk-stacks-count").textContent = String(stacks.length);
+  $("dk-stack-badge").textContent = `${activeStacks} active`;
+
+  const cpuPct = dk.total_cpu_pct || 0;
+  const memPct = dk.total_mem_pct || 0;
+  $("dk-cpu-val").textContent = `${cpuPct.toFixed(1)}%`;
+  $("dk-mem-badge").textContent = `${memPct.toFixed(1)}% RAM`;
+  $("dk-cpu-bar").style.width = `${Math.min(100, cpuPct)}%`;
+  $("dk-cpu-bar").style.backgroundColor = usageColor(cpuPct);
+
+  // Compose stacks grid
+  const stacksCard = $("dk-stacks-card");
+  if (stacks.length > 0) {
+    stacksCard.style.display = "flex";
+    $("dk-clear-stack-btn").style.display = dockerStackFilter ? "inline-block" : "none";
+    $("dk-stacks-grid").innerHTML = stacks.map((st) => {
+      const safeName = escapeHtml(st.name);
+      const jsName = st.name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+      const isSelected = dockerStackFilter === st.name;
+      const allRunning = st.total_count > 0 && st.running_count === st.total_count;
+      const partial = st.running_count > 0 && st.running_count < st.total_count;
+      const badgeCls = allRunning ? "badge green" : partial ? "badge orange" : "badge";
+      const badgeTxt = `${st.running_count}/${st.total_count} up`;
+      const dotCls = allRunning ? "dot green" : partial ? "dot orange" : "dot";
+      const dotStyle = !allRunning && !partial ? "background:var(--text-3); color:var(--text-3);" : "";
+      const busyUp = dockerBusyKeys.has(`s:${st.name}:up`);
+      const busyReb = dockerBusyKeys.has(`s:${st.name}:rebuild`);
+      const busyRes = dockerBusyKeys.has(`s:${st.name}:restart`);
+      const busyDown = dockerBusyKeys.has(`s:${st.name}:down`);
+      const anyBusy = busyUp || busyReb || busyRes || busyDown;
+
+      return `
+        <div class="stack-card ${isSelected ? "selected" : ""}">
+          <div class="stack-head">
+            <div class="stack-name truncate" onclick="selectDockerStack('${jsName}')" title="Click to filter containers by stack">
+              <span class="${dotCls}" style="${dotStyle}"></span>
+              <span class="truncate">${safeName}</span>
+            </div>
+            <span class="${badgeCls} num">${badgeTxt}</span>
+          </div>
+          <div class="stack-path truncate" title="${escapeHtml(st.working_dir || st.config_files)}">${escapeHtml(st.working_dir || st.config_files || "Docker Compose project")}</div>
+          <div class="stack-actions">
+            <button class="btn-action success" ${anyBusy ? "disabled" : ""} onclick="runDockerComposeAction('${jsName}', 'up')">${busyUp ? "Starting…" : "Up"}</button>
+            <button class="btn-action info" ${anyBusy ? "disabled" : ""} onclick="runDockerComposeAction('${jsName}', 'rebuild')">${busyReb ? "Rebuilding…" : "Rebuild"}</button>
+            <button class="btn-action warn" ${anyBusy || st.running_count === 0 ? "disabled" : ""} onclick="runDockerComposeAction('${jsName}', 'restart')">${busyRes ? "Restarting…" : "Restart"}</button>
+            <button class="btn-action danger" ${anyBusy ? "disabled" : ""} onclick="runDockerComposeAction('${jsName}', 'down')">${busyDown ? "Stopping…" : "Down"}</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+  } else {
+    stacksCard.style.display = "none";
+  }
+
+  // Filter containers
+  const q = ($("dk-search").value || "").trim().toLowerCase();
+  let list = (dk.containers || []).filter((c) => {
+    if (dockerStackFilter && c.compose_project !== dockerStackFilter) return false;
+    if (dockerStateFilter === "running" && c.state !== "running") return false;
+    if (dockerStateFilter === "stopped" && c.state === "running") return false;
+    if (q) {
+      const hay = `${c.name} ${c.id} ${c.image} ${c.compose_project} ${c.ports} ${c.status}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  $("dk-active-filter-tag").innerHTML = dockerStackFilter
+    ? `<span class="docker-tag">Stack: ${escapeHtml(dockerStackFilter)}</span>`
+    : "";
+  $("dk-subtitle").textContent = `Showing ${list.length} of ${dk.total_containers || 0} containers`;
+
+  if (list.length === 0) {
+    $("dk-tbody").innerHTML = `<tr><td colspan="7" style="text-align:center; padding:28px; color:var(--text-3);">${dk.daemon_running ? "No containers match the current filter." : "Docker daemon is not running."}</td></tr>`;
+    return;
+  }
+
+  $("dk-tbody").innerHTML = list.map((c) => {
+    const safeName = escapeHtml(c.name);
+    const safeImg = escapeHtml(c.image);
+    const jsId = c.id.replace(/'/g, "\\'");
+    const jsName = c.name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    const jsImg = c.image.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    const isRunning = c.state === "running";
+    const isPaused = c.state === "paused";
+    const hasCompose = !!(c.compose_project && c.compose_service);
+
+    const dotCls = isRunning ? "dot green" : isPaused ? "dot orange" : "dot";
+    const dotStyle = !isRunning && !isPaused ? "background:var(--text-3); color:var(--text-3);" : "";
+    let healthBadge = "";
+    if (c.health === "healthy") healthBadge = `<span class="badge green" style="font-size:10px; padding:1px 6px; margin-left:6px;">healthy</span>`;
+    else if (c.health === "unhealthy") healthBadge = `<span class="badge red" style="font-size:10px; padding:1px 6px; margin-left:6px;">unhealthy</span>`;
+    else if (c.health === "starting") healthBadge = `<span class="badge orange" style="font-size:10px; padding:1px 6px; margin-left:6px;">starting</span>`;
+
+    const projTag = c.compose_project
+      ? `<span class="docker-tag">${escapeHtml(c.compose_project)}</span>`
+      : "";
+
+    const busyStart = dockerBusyKeys.has(`c:${c.id}:start`);
+    const busyStop = dockerBusyKeys.has(`c:${c.id}:stop`);
+    const busyRes = dockerBusyKeys.has(`c:${c.id}:restart`);
+    const busyReb = dockerBusyKeys.has(`c:${c.id}:rebuild`);
+    const busyRm = dockerBusyKeys.has(`c:${c.id}:remove`);
+    const busyUnp = dockerBusyKeys.has(`c:${c.id}:unpause`);
+    const anyBusy = busyStart || busyStop || busyRes || busyReb || busyRm || busyUnp;
+
+    let actionBtns = "";
+    if (isRunning) {
+      actionBtns += `<button class="btn-action warn" ${anyBusy ? "disabled" : ""} onclick="runDockerContainerAction('${jsId}', 'stop')">${busyStop ? "Stopping…" : "Stop"}</button>`;
+      actionBtns += `<button class="btn-action" ${anyBusy ? "disabled" : ""} onclick="runDockerContainerAction('${jsId}', 'restart')">${busyRes ? "…" : "Restart"}</button>`;
+    } else if (isPaused) {
+      actionBtns += `<button class="btn-action success" ${anyBusy ? "disabled" : ""} onclick="runDockerContainerAction('${jsId}', 'unpause')">${busyUnp ? "…" : "Resume"}</button>`;
+      actionBtns += `<button class="btn-action warn" ${anyBusy ? "disabled" : ""} onclick="runDockerContainerAction('${jsId}', 'stop')">Stop</button>`;
+    } else {
+      actionBtns += `<button class="btn-action success" ${anyBusy ? "disabled" : ""} onclick="runDockerContainerAction('${jsId}', 'start')">${busyStart ? "Starting…" : "Start"}</button>`;
+    }
+    if (hasCompose) {
+      actionBtns += `<button class="btn-action info" ${anyBusy ? "disabled" : ""} onclick="runDockerContainerAction('${jsId}', 'rebuild')" title="docker compose up -d --build ${escapeHtml(c.compose_service)}">${busyReb ? "Building…" : "Rebuild"}</button>`;
+    }
+    actionBtns += `<button class="btn-action" onclick="openDockerLogs('${jsId}', '${jsName}', '${jsImg}')">Logs</button>`;
+    actionBtns += `<button class="btn-action danger" ${anyBusy ? "disabled" : ""} onclick="runDockerContainerAction('${jsId}', 'remove')">${busyRm ? "…" : "Remove"}</button>`;
+
+    const memText = isRunning && c.mem_usage ? escapeHtml(c.mem_usage.split("/")[0].trim()) : "—";
+    const cpuText = isRunning ? `${c.cpu_pct.toFixed(1)}%` : "—";
+    const cpuCol = isRunning && c.cpu_pct > 50 ? "var(--orange)" : "var(--text)";
+
+    return `
+      <tr>
+        <td>
+          <div style="font-weight:600;">${safeName}${projTag}</div>
+          <div class="docker-sub">${escapeHtml(c.id)}${c.compose_service ? " · svc:" + escapeHtml(c.compose_service) : ""}</div>
+        </td>
+        <td style="color:var(--text-2); max-width:200px;" class="truncate" title="${safeImg}">${safeImg}</td>
+        <td>
+          <div class="state-cell">
+            <span class="${dotCls}" style="${dotStyle}"></span>
+            <span>${escapeHtml(c.state)}</span>
+            ${healthBadge}
+          </div>
+          <div style="font-size:11px; color:var(--text-3); margin-top:2px;">${escapeHtml(c.status)}</div>
+        </td>
+        <td><div class="ports-cell" title="${escapeHtml(c.ports)}">${escapeHtml(c.ports || "—")}</div></td>
+        <td class="right num" style="color:${cpuCol}">${cpuText}</td>
+        <td class="right num" style="color:var(--text-2)" title="${escapeHtml(c.mem_usage || "")}">${memText}</td>
+        <td class="right docker-actions-cell">${actionBtns}</td>
+      </tr>
+    `;
+  }).join("");
+}
 
 // Link Fans toggle
 $("sync-toggle").onclick = () => {
@@ -1972,6 +2735,7 @@ function render(d) {
   $("net-tx-tot").textContent = `Total ↑ ${fmtBytes(d.network.tx_total_bytes)}`;
 
   renderProcesses(d.processes, d.meta.self_pid);
+  if (d.docker) renderDocker(d.docker);
   syncTopBarUI(d.topbar_config, d.extension_status);
 
 function fmtResetFull(secs) {
