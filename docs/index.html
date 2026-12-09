@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>MyNitro — Lightweight Linux System Monitor, AI Quota &amp; Live Lyrics</title>
-<meta name="description" content="Native Rust system monitor, task manager, fan controller, real-time AI quota tracker, and synced lyrics bar for Linux." />
+<title>MyNitro — Lightweight Linux System Monitor, Docker Manager &amp; Live Lyrics</title>
+<meta name="description" content="Native Rust system monitor, Docker &amp; Compose manager, listening ports &amp; task manager, fan controller, AI quota tracker, and synced lyrics bar for Linux." />
 <link rel="icon" type="image/svg+xml" href="mynitro.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -364,12 +364,12 @@
   <section class="hero">
     <div class="pill-badge">
       <span class="dot"></span>
-      <span>Native Rust · ~800 KB Binary · Works on Every Linux Distro</span>
+      <span>Native Rust · ~1 MB Binary · Works on Every Linux Distro</span>
     </div>
-    <h1>System Telemetry, AI Quotas &amp; Live Lyrics in One Native App.</h1>
+    <h1>System Telemetry, Docker &amp; Live Lyrics in One Native App.</h1>
     <p>
       Built in Rust with a native WebKitGTK interface and GNOME Top Bar / Waybar integration.
-      Zero Electron bloat — monitor CPU, GPU, storage, processes, server-side AI quotas, and synced karaoke lyrics effortlessly.
+      Zero Electron bloat — monitor CPU, GPU, Docker stacks, listening ports, processes, AI quotas, and synced karaoke lyrics effortlessly.
     </p>
     <div class="hero-actions">
       <a class="btn primary" href="#install">Install on Linux</a>
@@ -384,8 +384,9 @@
   <section class="showcase" id="showcase" style="text-align:center;">
     <div class="tab-bar" id="shot-tabs">
       <button class="active" data-img="screenshots/overview.png" data-title="MyNitro — System Overview">System Overview</button>
+      <button data-img="screenshots/docker.png" data-title="MyNitro — Docker &amp; Compose Manager">Docker &amp; Compose</button>
       <button data-img="screenshots/ai-media.png" data-title="MyNitro — AI Quotas &amp; Live Lyrics">AI Quotas &amp; Live Lyrics</button>
-      <button data-img="screenshots/tasks.png" data-title="MyNitro — Task Manager">Task Manager</button>
+      <button data-img="screenshots/tasks.png" data-title="MyNitro — Task Manager &amp; Ports">Task Manager</button>
     </div>
 
     <div class="window-frame">
@@ -405,6 +406,16 @@
     </div>
     <div class="bento">
       <div class="f-card">
+        <span class="f-tag">Docker &amp; Compose</span>
+        <h3>Full Container &amp; Stack Control</h3>
+        <p>Collapsible Compose stacks with one-click Up, Rebuild, Restart, and Down, clickable <code>:port</code> browser links, one-click terminal shell (<code>exec</code>), Inspect drawer with masked secrets, live logs, storage cleaner, and crash alerts.</p>
+      </div>
+      <div class="f-card">
+        <span class="f-tag">Tasks &amp; Ports</span>
+        <h3>Process &amp; Listening Ports Manager</h3>
+        <p>Searchable, sortable live process table plus a built-in Listening Ports tab (<code>ss -tlnp</code>) with clickable <code>localhost</code> links and one-click End (SIGTERM) / Force Kill (SIGKILL) controls.</p>
+      </div>
+      <div class="f-card">
         <span class="f-tag">Lyrics Engine</span>
         <h3>Karaoke Lyrics &amp; Scrolling Top Bar</h3>
         <p>Detects Spotify, YouTube Music, Chrome, or Firefox via MPRIS D-Bus, syncs timestamped lyrics from LRCLIB, highlights words live in the app, and scrolls long lines smoothly in GNOME's top bar.</p>
@@ -420,19 +431,9 @@
         <p>Auto-detects NVIDIA, AMD, and Intel GPUs, thermal sensors, NVMe temps, all mounted disks, battery health, and network speeds — plus hardware fan curves on Acer WMI devices.</p>
       </div>
       <div class="f-card">
-        <span class="f-tag">Task Manager</span>
-        <h3>Inspect &amp; Terminate Processes</h3>
-        <p>Searchable, sortable live process table with graceful End Task (SIGTERM) and Force Kill (SIGKILL) confirmation dialogs and safety guards for critical system processes.</p>
-      </div>
-      <div class="f-card">
         <span class="f-tag">Every Desktop</span>
-        <h3>GNOME, Waybar, KDE &amp; Polybar</h3>
-        <p>Includes a native GNOME Shell 45–49 Top Bar extension plus built-in <code>--waybar</code> JSON and <code>--status</code> CLI modes for Hyprland, Sway, KDE Plasma, XFCE, and Polybar.</p>
-      </div>
-      <div class="f-card">
-        <span class="f-tag">Performance</span>
-        <h3>Lightweight Rust + Systemd Daemon</h3>
-        <p>Single stripped native binary (~800 KB) with a quiet background daemon (<code>mynitro-daemon.service</code>) using minimal memory and zero background CPU spikes.</p>
+        <h3>Native Rust + GNOME, Waybar &amp; Polybar</h3>
+        <p>Single stripped native binary (~1 MB) with a quiet systemd daemon, native GNOME Shell 45–49 Top Bar extension, and <code>--waybar</code> / <code>--status</code> CLI modes for Hyprland, Sway, KDE, and XFCE.</p>
       </div>
     </div>
   </section>
